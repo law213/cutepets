@@ -916,8 +916,8 @@ export class App {
           <h3>${eating ? `${esc(pet.name)} is eating!` : `Feed ${esc(pet.name)}`}</h3>
           <p>${
             eating
-              ? 'Yum!'
-              : `Move the ${esc(food.name)} to their mouth, then tap`
+              ? 'Yum! Crumbs everywhere!'
+              : `Drag the food to the glowing mouth, then tap`
           }</p>
           <div class="feed-stage">
             <div class="feed-pet-stage ${eating ? 'chomping' : ''}">
