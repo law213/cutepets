@@ -2470,13 +2470,16 @@ p {
 .tub-bather {
   position: absolute;
   left: 50%;
-  bottom: 28%;
-  transform: translateX(-50%);
+  bottom: 22%;
+  transform: translateX(-50%) scale(0.88);
   z-index: 5;
   line-height: 0;
   filter: drop-shadow(0 4px 6px rgba(42, 36, 32, 0.2));
   animation: tub-hop-in 0.45s ease;
   pointer-events: none;
+  /* Clip a bit into the water so they look seated in the tub */
+  max-height: 78%;
+  overflow: hidden;
 }
 
 .tub-bather svg {
@@ -2485,11 +2488,11 @@ p {
 
 @keyframes tub-hop-in {
   from {
-    transform: translateX(-50%) translateY(-18px) scale(0.9);
+    transform: translateX(-50%) translateY(-18px) scale(0.8);
     opacity: 0.4;
   }
   to {
-    transform: translateX(-50%) translateY(0) scale(1);
+    transform: translateX(-50%) translateY(0) scale(0.88);
     opacity: 1;
   }
 }
@@ -2497,8 +2500,8 @@ p {
 .toilet-bather {
   position: absolute;
   left: 50%;
-  top: 8%;
-  transform: translateX(-50%);
+  top: 26%;
+  transform: translateX(-50%) scale(0.92);
   z-index: 6;
   line-height: 0;
   filter: drop-shadow(0 4px 6px rgba(42, 36, 32, 0.18));
@@ -2512,11 +2515,11 @@ p {
 
 @keyframes toilet-hop-in {
   from {
-    transform: translateX(-50%) translateY(-14px);
+    transform: translateX(-50%) scale(0.92) translateY(-14px);
     opacity: 0.35;
   }
   to {
-    transform: translateX(-50%) translateY(0);
+    transform: translateX(-50%) scale(0.92) translateY(0);
     opacity: 1;
   }
 }
