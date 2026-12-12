@@ -1,4 +1,4 @@
-export type MiniGameId = 'memory' | 'catch' | 'rhythm';
+export type MiniGameId = 'memory' | 'catch';
 
 export interface MiniGameResult {
   coins: number;
@@ -25,12 +25,6 @@ export const MINI_GAMES: MiniGameDef[] = [
     name: 'Snack Catch',
     description: 'Catch falling treats, dodge rocks',
     icon: '🍬',
-  },
-  {
-    id: 'rhythm',
-    name: 'Happy Hop',
-    description: 'Tap in time with the beat',
-    icon: '🎵',
   },
 ];
 
@@ -241,114 +235,11 @@ export function mountCatchGame(
   };
 }
 
-export function mountRhythmGame(
-  root: HTMLElement,
-  onDone: (result: MiniGameResult) => void,
-): () => void {
-  const beats = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => 900 + i * 700 + (i % 3 === 0 ? 120 : 0));
-  let idx = 0;
-  let score = 0;
-  let hits = 0;
-  let running = true;
-  const started = performance.now();
-
-  root.innerHTML = `
-    <div class="mg-wrap">
-      <div class="mg-hud"><span>Score: <b id="rg-score">0</b></span><span>Beat ${idx + 1}/${beats.length}</span></div>
-      <div class="rhythm-arena">
-        <div class="rhythm-lane"><div class="rhythm-target"></div><div class="rhythm-note" id="rg-note"></div></div>
-        <button class="btn primary rhythm-hit" id="rg-hit">TAP</button>
-      </div>
-      <p class="mg-hint">Tap when the note hits the circle</p>
-    </div>`;
-
-  const note = root.querySelector('#rg-note') as HTMLElement;
-  const scoreEl = root.querySelector('#rg-score') as HTMLElement;
-  const hitBtn = root.querySelector('#rg-hit') as HTMLButtonElement;
-  const hud = root.querySelector('.mg-hud') as HTMLElement;
-
-  let raf = 0;
-  let lastWindow = false;
-
-  const finish = () => {
-    running = false;
-    cancelAnimationFrame(raf);
-    const coins = Math.max(6, hits * 4 + Math.round(score / 10));
-    onDone({
-      coins,
-      score,
-      message: `Hit ${hits}/${beats.length}! +${coins} coins`,
-    });
-  };
-
-  const loop = (t: number) => {
-    if (!running) return;
-    const elapsed = t - started;
-    const target = beats[idx] ?? 0;
-    const dist = target - elapsed;
-    // note travels from top: map dist 600→0 to translate
-    const progress = 1 - Math.min(1, Math.max(0, dist / 600));
-    note.style.transform = `translate(-50%, ${progress * 140}px) scale(${0.7 + progress * 0.4})`;
-    note.style.opacity = dist < -250 ? '0.2' : '1';
-    lastWindow = Math.abs(dist) < 140;
-
-    if (dist < -280) {
-      idx += 1;
-      hud.innerHTML = `<span>Score: <b id="rg-score">${score}</b></span><span>Beat ${Math.min(idx + 1, beats.length)}/${beats.length}</span>`;
-      if (idx >= beats.length) {
-        finish();
-        return;
-      }
-    }
-    raf = requestAnimationFrame(loop);
-  };
-
-  const onHit = () => {
-    if (!running) return;
-    const elapsed = performance.now() - started;
-    const target = beats[idx] ?? 0;
-    const err = Math.abs(target - elapsed);
-    if (err < 140) {
-      const pts = err < 50 ? 20 : err < 90 ? 12 : 6;
-      score += pts;
-      hits += 1;
-      idx += 1;
-      note.classList.add('hit-flash');
-      window.setTimeout(() => note.classList.remove('hit-flash'), 200);
-      hud.innerHTML = `<span>Score: <b id="rg-score">${score}</b></span><span>Beat ${Math.min(idx + 1, beats.length)}/${beats.length}</span>`;
-      if (idx >= beats.length) finish();
-    } else if (lastWindow) {
-      // near miss already handled
-    } else {
-      score = Math.max(0, score - 2);
-      scoreEl.textContent = String(score);
-    }
-  };
-
-  hitBtn.addEventListener('click', onHit);
-  const onKey = (e: KeyboardEvent) => {
-    if (e.code === 'Space' || e.key === 'Enter') {
-      e.preventDefault();
-      onHit();
-    }
-  };
-  window.addEventListener('keydown', onKey);
-  raf = requestAnimationFrame(loop);
-
-  return () => {
-    running = false;
-    cancelAnimationFrame(raf);
-    hitBtn.removeEventListener('click', onHit);
-    window.removeEventListener('keydown', onKey);
-  };
-}
-
 export function mountMiniGame(
   id: MiniGameId,
   root: HTMLElement,
   onDone: (result: MiniGameResult) => void,
 ): () => void {
   if (id === 'memory') return mountMemoryGame(root, onDone);
-  if (id === 'catch') return mountCatchGame(root, onDone);
-  return mountRhythmGame(root, onDone);
+  return mountCatchGame(root, onDone);
 }

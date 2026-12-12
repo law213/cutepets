@@ -181,12 +181,6 @@ try {
   await shot('11-catch-game');
   await page.locator('[data-action="close-game"]').click();
 
-  await page.locator('[data-action="play-game"][data-id="rhythm"]').click();
-  await page.waitForSelector('.rhythm-hit');
-  await page.locator('.rhythm-hit').click();
-  await page.waitForTimeout(400);
-  await shot('12-rhythm-game');
-
   console.log(JSON.stringify({ ok: true, log, stateAfter }, null, 2));
 } catch (err) {
   await shot('error-state').catch(() => {});
