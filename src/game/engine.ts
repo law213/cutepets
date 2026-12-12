@@ -1,11 +1,15 @@
 import {
   ACHIEVEMENTS,
   CAVITY_THRESHOLD,
+  COOK_MS,
   DENTIST_COST,
   DOCTOR_COST,
   EGGS,
   DIRTY_THRESHOLD,
   FURNITURE,
+  FURN_SCALE_MAX,
+  FURN_SCALE_MIN,
+  FURN_SCALE_STEP,
   HANDS_DIRTY_DOCTOR_MS,
   HANDS_DIRTY_SICK_MS,
   HUNGER_THOUGHT_THRESHOLD,
@@ -14,6 +18,8 @@ import {
   PET_NAMES,
   POOP_COOLDOWN_MS,
   POOP_THRESHOLD,
+  RAW_FOOD_HAPPINESS_HIT,
+  RAW_FOOD_HEALTH_HIT,
   ROOMS,
   SAD_COIN_DRAIN_PER_HOUR,
   SCOOPER_ID,
@@ -24,9 +30,12 @@ import {
   STAGE_THRESHOLDS,
   TEETH_DECAY_PER_HOUR,
   TOWEL_ID,
+  cookedFoodId,
   dayKey,
+  isRawFoodId,
   petBreedLabel,
   pickPetVariant,
+  rawFoodId,
   treasureForStreak,
 } from './data';
 import { loadGame, resetGame, saveGame } from './save';
@@ -508,7 +517,7 @@ export class GameEngine {
               isWet: false,
               wetSince: null,
             },
-            2,
+            1,
           ),
         );
       },
@@ -739,10 +748,14 @@ export class GameEngine {
     else this.state.inventory.push({ id: itemId, qty });
   }
 
+  /** Resolve shop def for cooked or raw grocery ids. */
+  foodDef(itemId: string) {
+    return SHOP_ITEMS.find((i) => i.id === cookedFoodId(itemId) && i.category === 'food');
+  }
+
   useItem(itemId: string): boolean {
     const pet = this.getActivePet();
-    const def = SHOP_ITEMS.find((i) => i.id === itemId);
-    if (!pet || !def || !def.effect) return false;
+    if (!pet) return false;
     if (pet.isSleeping) {
       this.pushToast(`${pet.name} is sleeping…`, 'warn');
       return false;
@@ -752,6 +765,33 @@ export class GameEngine {
       return false;
     }
 
+    // Raw groceries from the fridge — make pets very sick
+    if (isRawFoodId(itemId)) {
+      const def = this.foodDef(itemId);
+      if (!def) return false;
+      this.mutate(
+        () => {
+          if (!this.consumeItem(itemId)) return;
+          this.state.stats.totalFed += 1;
+          this.updatePet(pet.id, (p) => ({
+            ...this.applyNeeds(p, {
+              hunger: Math.round((def.effect?.hunger ?? 10) * 0.35),
+              happiness: -RAW_FOOD_HAPPINESS_HIT,
+              health: -RAW_FOOD_HEALTH_HIT,
+            }),
+            lastFedAt: Date.now(),
+            needsDoctor: true,
+          }));
+        },
+        `${pet.name} ate raw ${def.name} and got really sick!`,
+        'warn',
+      );
+      return true;
+    }
+
+    const def = SHOP_ITEMS.find((i) => i.id === itemId);
+    if (!def || !def.effect) return false;
+
     this.mutate(
       () => {
         if (!this.consumeItem(itemId)) return;
@@ -760,12 +800,12 @@ export class GameEngine {
           if (def.category === 'food') {
             this.state.stats.totalFed += 1;
             next = { ...next, lastFedAt: Date.now() };
-            next = this.addCarePoints(next, 3);
+            next = this.addCarePoints(next, 2);
           } else if (def.category === 'toy') {
-            next = this.addCarePoints(next, 4);
+            next = this.addCarePoints(next, 2);
           } else if (def.category === 'medicine') {
             this.state.stats.medicineUsed += 1;
-            next = this.addCarePoints(next, 2);
+            next = this.addCarePoints(next, 1);
           }
           return next;
         });
@@ -774,6 +814,80 @@ export class GameEngine {
       'success',
     );
     return true;
+  }
+
+  /** Fridge contents: raw groceries waiting to be cooked. */
+  fridgeItems(): { id: string; qty: number; name: string; icon: string }[] {
+    return this.state.inventory
+      .filter((i) => isRawFoodId(i.id) && i.qty > 0)
+      .map((i) => {
+        const def = this.foodDef(i.id);
+        return {
+          id: i.id,
+          qty: i.qty,
+          name: def ? `Raw ${def.name}` : 'Raw food',
+          icon: def?.icon ?? '🧊',
+        };
+      });
+  }
+
+  /** Cooked meals ready to serve. */
+  cookedFoodItems(): { id: string; qty: number; name: string; icon: string }[] {
+    return this.state.inventory
+      .filter((i) => !isRawFoodId(i.id) && i.qty > 0 && this.foodDef(i.id))
+      .map((i) => {
+        const def = this.foodDef(i.id)!;
+        return { id: i.id, qty: i.qty, name: def.name, icon: def.icon };
+      });
+  }
+
+  /** Start baking a raw grocery in the oven. Returns finish timestamp or 0. */
+  startCook(rawId: string): number {
+    if (!isRawFoodId(rawId) || this.inventoryQty(rawId) <= 0) {
+      this.pushToast('Nothing raw in the fridge for that!', 'warn');
+      return 0;
+    }
+    if (this.cookingUntil > Date.now()) {
+      this.pushToast('Oven is busy — wait a moment!', 'warn');
+      return 0;
+    }
+    const def = this.foodDef(rawId);
+    if (!def) return 0;
+    if (!this.consumeItem(rawId)) return 0;
+    this.cookingRawId = rawId;
+    this.cookingUntil = Date.now() + COOK_MS;
+    this.persist();
+    this.emit();
+    this.pushToast(`Baking ${def.name}…`, 'info');
+    window.setTimeout(() => this.finishCook(), COOK_MS + 40);
+    return this.cookingUntil;
+  }
+
+  private cookingUntil = 0;
+  private cookingRawId: string | null = null;
+
+  cookProgress(): number {
+    if (!this.cookingUntil) return 0;
+    const left = this.cookingUntil - Date.now();
+    if (left <= 0) return 1;
+    return Math.max(0, 1 - left / COOK_MS);
+  }
+
+  isOvenBusy(): boolean {
+    return this.cookingUntil > Date.now();
+  }
+
+  private finishCook(): void {
+    if (!this.cookingRawId || this.cookingUntil <= 0) return;
+    if (Date.now() < this.cookingUntil - 20) return;
+    const rawId = this.cookingRawId;
+    const cooked = cookedFoodId(rawId);
+    const def = this.foodDef(cooked);
+    this.cookingRawId = null;
+    this.cookingUntil = 0;
+    this.mutate(() => {
+      this.addItem(cooked, 1);
+    }, def ? `${def.name} is ready!` : 'Food is cooked!', 'success');
   }
 
   bathe(petId?: string): boolean {
@@ -789,17 +903,12 @@ export class GameEngine {
     this.mutate(
       () => {
         this.state.stats.bathsGiven += 1;
-        this.updatePet(pet.id, (p) =>
-          this.addCarePoints(
-            {
-              ...this.applyNeeds(p, { cleanliness: 45, happiness: 8, energy: -5 }),
-              lastBathedAt: now,
-              isWet: true,
-              wetSince: now,
-            },
-            3,
-          ),
-        );
+        this.updatePet(pet.id, (p) => ({
+          ...this.applyNeeds(p, { cleanliness: 45, happiness: 8, energy: -5 }),
+          lastBathedAt: now,
+          isWet: true,
+          wetSince: now,
+        }));
       },
       this.hasTowel()
         ? `${pet.name} splashed in the tub! Dry them with a towel.`
@@ -1050,6 +1159,9 @@ export class GameEngine {
             type,
             x: furn.defaultX,
             y: furn.defaultY,
+            // Couch seat faces into the room (backrest toward the near edge)
+            rotation: 0,
+            scale: 1,
           });
         },
         `Bought ${def.name}! Place it with Decorate.`,
@@ -1078,9 +1190,13 @@ export class GameEngine {
     this.mutate(
       () => {
         this.state.coins -= def.price;
-        this.addItem(def.id, 1);
+        // Groceries arrive raw and go in the fridge until cooked
+        if (def.category === 'food') this.addItem(rawFoodId(def.id), 1);
+        else this.addItem(def.id, 1);
       },
-      `Bought ${def.name}`,
+      def.category === 'food'
+        ? `Bought raw ${def.name} — cook it in the kitchen!`
+        : `Bought ${def.name}`,
       'success',
     );
     return true;
@@ -1118,6 +1234,28 @@ export class GameEngine {
     this.mutate(() => {
       piece.x = nextX;
       piece.y = nextY;
+    });
+  }
+
+  rotateFurniture(placedId: string): void {
+    const piece = this.state.placedFurniture.find((p) => p.id === placedId);
+    if (!piece) return;
+    this.mutate(() => {
+      piece.rotation = ((piece.rotation ?? 0) + 90) % 360;
+    });
+  }
+
+  scaleFurniture(placedId: string, delta: number): void {
+    const piece = this.state.placedFurniture.find((p) => p.id === placedId);
+    if (!piece) return;
+    const step = delta >= 0 ? FURN_SCALE_STEP : -FURN_SCALE_STEP;
+    const next = Math.round((Math.min(FURN_SCALE_MAX, Math.max(FURN_SCALE_MIN, (piece.scale ?? 1) + step)) + Number.EPSILON) * 100) / 100;
+    if (next === (piece.scale ?? 1)) {
+      this.pushToast(delta > 0 ? 'Already as big as it gets!' : 'Already tiny!', 'info');
+      return;
+    }
+    this.mutate(() => {
+      piece.scale = next;
     });
   }
 

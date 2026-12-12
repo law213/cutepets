@@ -1,5 +1,20 @@
-import { createInitialState, SAVE_KEY, SAVE_VERSION } from './data';
+import {
+  createInitialState,
+  FURN_SCALE_MAX,
+  FURN_SCALE_MIN,
+  SAVE_KEY,
+  SAVE_VERSION,
+} from './data';
 import type { FurnitureTypeId, GameState, Pet, PlacedFurniture } from './types';
+
+function normalizeFurniture(piece: PlacedFurniture): PlacedFurniture {
+  const rotation = ((Math.round((piece.rotation ?? 0) / 90) * 90) % 360 + 360) % 360;
+  const scale = Math.min(
+    FURN_SCALE_MAX,
+    Math.max(FURN_SCALE_MIN, typeof piece.scale === 'number' ? piece.scale : 1),
+  );
+  return { ...piece, rotation, scale };
+}
 
 function normalizePet(pet: Pet, fallbackTime: number): Pet {
   return {
@@ -49,7 +64,7 @@ export function loadGame(): GameState {
         ? (parsed.ownedFurniture as FurnitureTypeId[])
         : [],
       placedFurniture: Array.isArray(parsed.placedFurniture)
-        ? (parsed.placedFurniture as PlacedFurniture[])
+        ? (parsed.placedFurniture as PlacedFurniture[]).map(normalizeFurniture)
         : [],
       achievements: parsed.achievements ?? {},
       claimedAchievements: Array.isArray(parsed.claimedAchievements)

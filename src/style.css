@@ -1552,9 +1552,9 @@ p {
   bottom: 8%;
   width: 34%;
   height: 28%;
-  border-radius: 14px 14px 8px 8px;
-  background: linear-gradient(180deg, #7eb8c9, #5a97a8);
-  box-shadow: 0 6px 0 #457888;
+  border-radius: 8px 8px 14px 14px;
+  background: linear-gradient(0deg, #7eb8c9, #5a97a8);
+  box-shadow: 0 -6px 0 #457888;
   pointer-events: none;
   opacity: 0.92;
 }
@@ -1564,9 +1564,9 @@ p {
   position: absolute;
   left: 8%;
   right: 8%;
-  top: -18%;
+  bottom: -18%;
   height: 40%;
-  border-radius: 12px 12px 4px 4px;
+  border-radius: 4px 4px 12px 12px;
   background: #8fc5d4;
 }
 
@@ -1873,7 +1873,8 @@ p {
 .furn-piece {
   position: absolute;
   z-index: 1;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) rotate(var(--furn-rot, 0deg)) scale(var(--furn-scale, 1));
+  transform-origin: center center;
   pointer-events: none;
 }
 
@@ -1893,7 +1894,7 @@ p {
   position: absolute;
   left: 50%;
   top: calc(100% + 2px);
-  transform: translateX(-50%);
+  transform: translateX(-50%) rotate(calc(var(--furn-rot, 0deg) * -1));
   white-space: nowrap;
   font-size: 0.58rem;
   font-weight: 800;
@@ -1901,6 +1902,33 @@ p {
   border-radius: 999px;
   padding: 0.08rem 0.35rem;
   color: var(--ink-soft);
+}
+
+.furn-controls {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%) rotate(calc(var(--furn-rot, 0deg) * -1));
+  display: flex;
+  gap: 0.2rem;
+  pointer-events: auto;
+}
+
+.furn-ctrl {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(42, 36, 32, 0.88);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgba(42, 36, 32, 0.2);
+}
+
+.furn-ctrl:active {
+  transform: scale(0.94);
 }
 
 .furn-visual {
@@ -1911,19 +1939,20 @@ p {
 .furn-couch .furn-visual {
   width: 72px;
   height: 36px;
-  border-radius: 14px 14px 8px 8px;
-  background: linear-gradient(180deg, #7eb8c9, #5a97a8);
-  box-shadow: 0 6px 0 #457888;
+  border-radius: 8px 8px 14px 14px;
+  background: linear-gradient(0deg, #7eb8c9, #5a97a8);
+  box-shadow: 0 -6px 0 #457888;
 }
 
+/* Backrest toward the wall / bottom of the piece when rotation is 180° */
 .furn-couch .furn-visual::before {
   content: '';
   position: absolute;
   left: 8%;
   right: 8%;
-  top: -28%;
+  bottom: -28%;
   height: 42%;
-  border-radius: 12px 12px 4px 4px;
+  border-radius: 4px 4px 12px 12px;
   background: #8fc5d4;
 }
 
@@ -2947,6 +2976,252 @@ p {
 
 .hygiene-fill.mint {
   background: linear-gradient(90deg, #7ed9a8, #5fbfb3);
+}
+
+/* ——— Kitchen ——— */
+.panel.kitchen {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 0.55rem;
+  padding: 0.7rem 0.75rem 0.85rem;
+  overflow: hidden;
+}
+
+.kitchen-scene {
+  position: relative;
+  flex: 1;
+  min-height: 220px;
+  border-radius: 18px;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, #f3e0c8 0%, #e8c9a0 38%, #d4b48a 38.2%, #c9a882 100%);
+  box-shadow: inset 0 0 0 2px rgba(120, 80, 40, 0.12);
+}
+
+.kitchen-wall {
+  position: absolute;
+  inset: 0 0 42% 0;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 250, 245, 0.35) 0 18px,
+      rgba(230, 200, 160, 0.25) 18px 36px
+    ),
+    linear-gradient(180deg, #f7ebe0, #efd5b8);
+}
+
+.kitchen-floor {
+  position: absolute;
+  inset: 48% 0 0 0;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(140, 100, 60, 0.08) 0 14px,
+      transparent 14px 28px
+    ),
+    linear-gradient(180deg, #c9a882, #b8926c);
+}
+
+.kitchen-counter {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 36%;
+  height: 14%;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #efe6da, #d9c4a8);
+  box-shadow: 0 4px 0 #a88868;
+  pointer-events: none;
+}
+
+.kitchen-prop {
+  position: absolute;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.kitchen-prop .bath-prop-label,
+.kitchen-prop .kit-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 2px);
+  transform: translateX(-50%);
+  font-size: 0.62rem;
+  font-weight: 800;
+  background: rgba(255, 250, 245, 0.9);
+  border-radius: 999px;
+  padding: 0.1rem 0.4rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.kitchen-fridge {
+  left: 8%;
+  top: 8%;
+  width: 22%;
+  height: 42%;
+}
+
+.fridge-body {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px 10px 6px 6px;
+  background: linear-gradient(180deg, #f4f7fb, #cfd8e6 55%, #b7c3d4);
+  box-shadow: 3px 4px 0 rgba(80, 90, 110, 0.25), inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+  position: relative;
+}
+
+.fridge-body::before {
+  content: '';
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 46%;
+  height: 2px;
+  background: rgba(80, 90, 110, 0.25);
+}
+
+.fridge-body::after {
+  content: '';
+  position: absolute;
+  right: 12%;
+  top: 22%;
+  width: 4px;
+  height: 16%;
+  border-radius: 2px;
+  background: #8a96a8;
+}
+
+.kitchen-oven {
+  right: 10%;
+  top: 18%;
+  width: 28%;
+  height: 34%;
+}
+
+.oven-body {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #6b7280, #4b5563);
+  box-shadow: 0 4px 0 #374151;
+  position: relative;
+}
+
+.oven-body::before {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 18%;
+  bottom: 22%;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #1f2937, #111827);
+  box-shadow: inset 0 0 0 2px rgba(255, 200, 120, 0.15);
+}
+
+.oven-body.cooking::before {
+  background: linear-gradient(180deg, #fb923c, #ea580c 60%, #7c2d12);
+  animation: ovenGlow 0.8s ease-in-out infinite alternate;
+}
+
+.oven-knobs {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 6%;
+  height: 10%;
+  display: flex;
+  justify-content: space-between;
+}
+
+.oven-knobs span {
+  width: 18%;
+  height: 100%;
+  border-radius: 50%;
+  background: #9ca3af;
+}
+
+@keyframes ovenGlow {
+  from {
+    filter: brightness(1);
+  }
+  to {
+    filter: brightness(1.25);
+  }
+}
+
+.kitchen-panels {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.kitchen-card {
+  background: rgba(255, 250, 245, 0.9);
+  border-radius: 14px;
+  padding: 0.65rem 0.75rem;
+  box-shadow: 0 4px 14px rgba(42, 36, 32, 0.08);
+}
+
+.kitchen-card h3 {
+  font-size: 0.95rem;
+  margin-bottom: 0.35rem;
+}
+
+.kitchen-list {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.kitchen-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.45rem;
+  align-items: center;
+  padding: 0.35rem 0.4rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.7);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.kitchen-row.raw {
+  border: 1px solid rgba(183, 96, 30, 0.35);
+}
+
+.kitchen-row .muted {
+  font-weight: 600;
+  font-size: 0.72rem;
+}
+
+.cook-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(42, 36, 32, 0.1);
+  overflow: hidden;
+  margin-top: 0.4rem;
+}
+
+.cook-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #fb923c, #f97316);
+  transition: width 0.2s linear;
+}
+
+.inv-item.raw-warn {
+  border: 1.5px solid rgba(183, 96, 30, 0.55);
+  background: rgba(255, 236, 210, 0.9);
+}
+
+.inv-item .raw-tag {
+  color: #b3601e;
+  font-size: 0.65rem;
+  font-weight: 800;
 }
 
 @media (min-width: 720px) {

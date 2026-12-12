@@ -217,10 +217,34 @@ export function treasureForStreak(streak: number) {
   return DAILY_TREASURES[idx]!;
 }
 
+/** Care points needed to grow — baths no longer rush this. */
 export const STAGE_THRESHOLDS = {
-  child: 40,
-  adult: 120,
+  child: 110,
+  adult: 320,
 };
+
+/** Placed furniture scale limits (decorate mode). */
+export const FURN_SCALE_MIN = 0.7;
+export const FURN_SCALE_MAX = 1.25;
+export const FURN_SCALE_STEP = 0.1;
+/** Oven cook time for raw groceries. */
+export const COOK_MS = 4_500;
+/** Health hit when a pet eats raw food. */
+export const RAW_FOOD_HEALTH_HIT = 38;
+export const RAW_FOOD_HAPPINESS_HIT = 18;
+
+/** Raw grocery id stored after buying (cook in the kitchen oven). */
+export function rawFoodId(cookedId: string): string {
+  return cookedId.endsWith('_raw') ? cookedId : `${cookedId}_raw`;
+}
+
+export function cookedFoodId(id: string): string {
+  return id.endsWith('_raw') ? id.slice(0, -4) : id;
+}
+
+export function isRawFoodId(id: string): boolean {
+  return id.endsWith('_raw');
+}
 
 export const SPECIES: Record<string, SpeciesDef> = {
   bunbun: {
@@ -724,7 +748,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     name: 'Kibble Bowl',
     category: 'food',
     price: 8,
-    description: '+25 hunger',
+    description: 'Raw groceries — cook in the kitchen (+25 hunger cooked)',
     icon: '🥣',
     effect: { hunger: 25 },
     stackable: true,
@@ -734,7 +758,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     name: 'Berry Mix',
     category: 'food',
     price: 15,
-    description: '+35 hunger, +10 happiness',
+    description: 'Raw — cook first (+35 hunger, +10 joy cooked)',
     icon: '🍓',
     effect: { hunger: 35, happiness: 10 },
     stackable: true,
@@ -744,7 +768,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     name: 'Gourmet Feast',
     category: 'food',
     price: 30,
-    description: '+50 hunger, +15 happiness, +5 health',
+    description: 'Raw — oven cook (+50 hunger, +15 joy, +5 health)',
     icon: '🍱',
     effect: { hunger: 50, happiness: 15, health: 5 },
     stackable: true,
@@ -754,7 +778,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     name: 'Sweet Treat',
     category: 'food',
     price: 12,
-    description: '+15 hunger, +25 happiness',
+    description: 'Raw dough — bake it (+15 hunger, +25 joy)',
     icon: '🍪',
     effect: { hunger: 15, happiness: 25 },
     stackable: true,

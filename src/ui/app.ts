@@ -69,12 +69,14 @@ export class App {
   private pasteApplied = false;
   private decorateMode = false;
   private dragFurnId: string | null = null;
+  private selectedFurnId: string | null = null;
   private splashUntil = 0;
   private shakingPetId: string | null = null;
   private lastWetSnapshot = new Map<string, boolean>();
   private lastActionKey = '';
   private lastActionAt = 0;
   private lastToastHtml = '';
+  private cookTimer = 0;
 
   constructor(root: HTMLElement, game: GameEngine) {
     this.root = root;
@@ -101,6 +103,11 @@ export class App {
         this.patchChrome();
         this.patchBathroomHud();
         this.detectShakeFx();
+        return;
+      }
+      if (this.panel === 'kitchen') {
+        this.patchChrome();
+        this.patchKitchenHud();
         return;
       }
       // Pet Book (and other static scroll panels) — don't remount or scroll jumps to top
@@ -154,8 +161,11 @@ export class App {
   }
 
   private onPointer(e: Event) {
+    const ctrl = (e.target as HTMLElement).closest('[data-action^="furn-"]') as HTMLElement | null;
+    if (ctrl) return; // let click handler own rotate/size buttons
     const furn = (e.target as HTMLElement).closest('[data-furn-id]') as HTMLElement | null;
     if (furn && this.decorateMode) {
+      this.selectedFurnId = furn.dataset.furnId ?? null;
       e.preventDefault();
       this.dragFurnId = furn.dataset.furnId ?? null;
       furn.setPointerCapture?.((e as PointerEvent).pointerId);
@@ -437,11 +447,43 @@ export class App {
         sfx.click(this.sound());
         this.decorateMode = !this.decorateMode;
         this.dragFurnId = null;
+        this.selectedFurnId = null;
         if (this.decorateMode && this.walkRaf) {
           window.cancelAnimationFrame(this.walkRaf);
           this.walkRaf = 0;
         }
         this.render();
+        break;
+      case 'furn-rotate':
+        if (id) {
+          sfx.click(this.sound());
+          this.selectedFurnId = id;
+          this.game.rotateFurniture(id);
+        }
+        break;
+      case 'furn-grow':
+        if (id) {
+          sfx.click(this.sound());
+          this.selectedFurnId = id;
+          this.game.scaleFurniture(id, 1);
+        }
+        break;
+      case 'furn-shrink':
+        if (id) {
+          sfx.click(this.sound());
+          this.selectedFurnId = id;
+          this.game.scaleFurniture(id, -1);
+        }
+        break;
+      case 'cook-food':
+        if (id) {
+          const until = this.game.startCook(id);
+          if (until) {
+            sfx.click(this.sound());
+            this.startCookTicker();
+            this.render();
+          }
+        }
         break;
       case 'buy':
         if (id && this.game.buyItem(id)) sfx.buy(this.sound());
@@ -839,15 +881,27 @@ export class App {
 
   private furnPieceMarkup(p: PlacedFurniture): string {
     const def = FURNITURE[p.type]!;
+    const rot = p.rotation ?? 0;
+    const scale = p.scale ?? 1;
+    const selected = this.decorateMode && this.selectedFurnId === p.id;
     return `
       <div
-        class="furn-piece furn-${p.type} ${this.decorateMode ? 'movable' : ''}"
+        class="furn-piece furn-${p.type} ${this.decorateMode ? 'movable' : ''} ${selected ? 'selected' : ''}"
         data-furn-id="${p.id}"
-        style="left:${p.x}%; top:${p.y}%"
-        title="${this.decorateMode ? `Drag to move ${def.name}` : def.name}"
+        style="left:${p.x}%; top:${p.y}%; --furn-rot:${rot}deg; --furn-scale:${scale}"
+        title="${this.decorateMode ? `Drag · rotate · resize ${def.name}` : def.name}"
       >
         <span class="furn-visual" aria-hidden="true"></span>
-        ${this.decorateMode ? `<span class="furn-label">${esc(def.name)}</span>` : ''}
+        ${
+          this.decorateMode
+            ? `<div class="furn-controls">
+                 <button type="button" class="furn-ctrl" data-action="furn-rotate" data-id="${p.id}" title="Rotate">⟲</button>
+                 <button type="button" class="furn-ctrl" data-action="furn-shrink" data-id="${p.id}" title="Smaller">−</button>
+                 <button type="button" class="furn-ctrl" data-action="furn-grow" data-id="${p.id}" title="Bigger">+</button>
+               </div>
+               <span class="furn-label">${esc(def.name)}</span>`
+            : ''
+        }
       </div>`;
   }
 
@@ -887,6 +941,7 @@ export class App {
         <div class="quick-actions">
           <button class="btn soft" data-action="nav" data-panel="care">Care</button>
           <button class="btn soft" data-action="bathe" data-id="${pet.id}">🛁 Bath</button>
+          <button class="btn soft" data-action="nav" data-panel="kitchen">🍳 Kitchen</button>
           <button class="btn soft" data-action="sleep">${pet.isSleeping ? 'Wake' : 'Sleep'}</button>
           <button class="btn soft ${this.decorateMode ? 'active-decor' : ''}" data-action="decorate-toggle">
             ${this.decorateMode ? 'Done' : 'Decorate'}
@@ -1029,7 +1084,7 @@ export class App {
         </div>
         ${
           this.decorateMode
-            ? `<div class="decorate-banner">Drag furniture to rearrange · ${placed ? `${placed} piece${placed > 1 ? 's' : ''}` : 'Buy furniture in the shop'}</div>`
+            ? `<div class="decorate-banner">Drag · ⟲ rotate · −/+ size · ${placed ? `${placed} piece${placed > 1 ? 's' : ''}` : 'Buy furniture in the shop'}</div>`
             : !placed
               ? `<div class="empty-house-hint">Empty house — buy furniture in the Shop, then tap Decorate</div>`
               : ''
@@ -1384,20 +1439,34 @@ export class App {
     if (!pet) {
       return `<section class="panel scroll"><div class="empty-state"><p>Hatch a pet first.</p></div></section>`;
     }
-    const foods = SHOP_ITEMS.filter((i) => i.category === 'food');
+    const cooked = this.game.cookedFoodItems();
+    const raw = this.game.fridgeItems();
     const toys = SHOP_ITEMS.filter((i) => i.category === 'toy');
     const meds = SHOP_ITEMS.filter((i) => i.category === 'medicine');
 
-    const itemBtn = (item: ShopItem) => {
-      const qty = this.game.inventoryQty(item.id);
+    const cookedBtn = (item: { id: string; qty: number; name: string; icon: string }) => {
+      const def = SHOP_ITEMS.find((s) => s.id === item.id);
       return `
-        <button class="inv-item ${qty ? '' : 'empty'}" data-action="use-item" data-id="${item.id}" ${qty ? '' : 'disabled'}>
+        <button class="inv-item" data-action="use-item" data-id="${item.id}">
           <span class="inv-icon">${item.icon}</span>
-          <span class="inv-name">${item.name}</span>
-          <span class="inv-qty">×${qty}</span>
-          <span class="inv-desc">${item.description}</span>
+          <span class="inv-name">${esc(item.name)}</span>
+          <span class="inv-qty">×${item.qty}</span>
+          <span class="inv-desc">${esc(def?.description?.replace(/^Raw[^.]*\.\s*/i, '') ?? 'Cooked meal')}</span>
         </button>`;
     };
+
+    const rawBtn = (item: { id: string; qty: number; name: string; icon: string }) => `
+        <button class="inv-item raw-warn" data-action="use-item" data-id="${item.id}">
+          <span class="inv-icon">${item.icon}</span>
+          <span class="inv-name">${esc(item.name)}</span>
+          <span class="inv-qty">×${item.qty}</span>
+          <span class="raw-tag">RAW — will make them sick!</span>
+        </button>`;
+
+    const emptyFood =
+      !cooked.length && !raw.length
+        ? `<div class="empty-state compact"><p>No food — buy groceries, then cook them in the Kitchen.</p></div>`
+        : '';
 
     return `
       <section class="panel scroll">
@@ -1411,6 +1480,7 @@ export class App {
         </header>
         <div class="care-actions">
           <button class="btn soft wide" data-action="bathe">🛁 Bathroom</button>
+          <button class="btn soft wide" data-action="nav" data-panel="kitchen">🍳 Kitchen</button>
           <button class="btn soft wide" data-action="sleep">${pet.isSleeping ? '☀️ Wake up' : '😴 Put to sleep'}</button>
           ${
             pet.needsDoctor
@@ -1423,13 +1493,163 @@ export class App {
               : ''
           }
         </div>
-        <h3 class="section-label">Food</h3>
-        <div class="inv-grid">${foods.map(itemBtn).join('')}</div>
+        <h3 class="section-label">Cooked food</h3>
+        <div class="inv-grid">
+          ${cooked.length ? cooked.map(cookedBtn).join('') : emptyFood && !raw.length ? emptyFood : `<p class="muted tiny">Cook groceries in the Kitchen first.</p>`}
+        </div>
+        ${
+          raw.length
+            ? `<h3 class="section-label">Raw (fridge)</h3>
+               <div class="inv-grid">${raw.map(rawBtn).join('')}</div>
+               <p class="muted center tiny">Feeding raw food makes pets sick — bake it in the oven!</p>`
+            : ''
+        }
         <h3 class="section-label">Toys</h3>
-        <div class="inv-grid">${toys.map(itemBtn).join('')}</div>
+        <div class="inv-grid">${toys
+          .map((item) => {
+            const qty = this.game.inventoryQty(item.id);
+            return `
+        <button class="inv-item ${qty ? '' : 'empty'}" data-action="use-item" data-id="${item.id}" ${qty ? '' : 'disabled'}>
+          <span class="inv-icon">${item.icon}</span>
+          <span class="inv-name">${item.name}</span>
+          <span class="inv-qty">×${qty}</span>
+          <span class="inv-desc">${item.description}</span>
+        </button>`;
+          })
+          .join('')}</div>
         <h3 class="section-label">Medicine</h3>
-        <div class="inv-grid">${meds.map(itemBtn).join('')}</div>
+        <div class="inv-grid">${meds
+          .map((item) => {
+            const qty = this.game.inventoryQty(item.id);
+            return `
+        <button class="inv-item ${qty ? '' : 'empty'}" data-action="use-item" data-id="${item.id}" ${qty ? '' : 'disabled'}>
+          <span class="inv-icon">${item.icon}</span>
+          <span class="inv-name">${item.name}</span>
+          <span class="inv-qty">×${qty}</span>
+          <span class="inv-desc">${item.description}</span>
+        </button>`;
+          })
+          .join('')}</div>
         <p class="muted center tiny">Out of items? Visit the shop.</p>
+      </section>`;
+  }
+
+  private startCookTicker() {
+    if (this.cookTimer) window.clearInterval(this.cookTimer);
+    this.cookTimer = window.setInterval(() => {
+      if (!this.game.isOvenBusy()) {
+        window.clearInterval(this.cookTimer);
+        this.cookTimer = 0;
+        if (this.panel === 'kitchen') this.render();
+        return;
+      }
+      this.patchKitchenHud();
+    }, 200);
+  }
+
+  private patchKitchenHud() {
+    const fill = this.root.querySelector('#cook-fill') as HTMLElement | null;
+    if (fill) {
+      fill.style.width = `${Math.round(this.game.cookProgress() * 100)}%`;
+    }
+    const oven = this.root.querySelector('.oven-body');
+    oven?.classList.toggle('cooking', this.game.isOvenBusy());
+    const status = this.root.querySelector('#oven-status');
+    if (status) {
+      status.textContent = this.game.isOvenBusy()
+        ? `Baking… ${Math.round(this.game.cookProgress() * 100)}%`
+        : 'Oven ready — pick something from the fridge';
+    }
+  }
+
+  private renderKitchen(): string {
+    const pet = this.game.getActivePet();
+    const fridge = this.game.fridgeItems();
+    const cooked = this.game.cookedFoodItems();
+    const busy = this.game.isOvenBusy();
+    const prog = Math.round(this.game.cookProgress() * 100);
+
+    return `
+      <section class="panel kitchen scroll">
+        <header class="panel-head row">
+          <div>
+            <h2>Kitchen</h2>
+            <p>Fridge holds raw groceries · oven cooks them</p>
+          </div>
+          <button class="btn soft" data-action="nav" data-panel="home">Back</button>
+        </header>
+        <div class="kitchen-scene" aria-label="Kitchen">
+          <div class="kitchen-wall"></div>
+          <div class="kitchen-counter" aria-hidden="true"></div>
+          <div class="kitchen-floor"></div>
+          <button class="kitchen-prop kitchen-fridge" data-action="nav" data-panel="kitchen" title="Fridge">
+            <span class="kit-label">Fridge</span>
+            <span class="fridge-body" aria-hidden="true"></span>
+          </button>
+          <button class="kitchen-prop kitchen-oven" title="Oven">
+            <span class="kit-label">Oven</span>
+            <span class="oven-body ${busy ? 'cooking' : ''}" aria-hidden="true">
+              <span class="oven-knobs"><span></span><span></span><span></span></span>
+            </span>
+          </button>
+        </div>
+        <div class="kitchen-panels" id="kitchen-panels">
+          <div class="kitchen-card">
+            <h3>🧊 Fridge (raw)</h3>
+            <div class="kitchen-list">
+              ${
+                fridge.length
+                  ? fridge
+                      .map(
+                        (item) => `
+                <div class="kitchen-row raw">
+                  <span>${item.icon}</span>
+                  <div>
+                    <div>${esc(item.name)} ×${item.qty}</div>
+                    <div class="muted">Cook before feeding</div>
+                  </div>
+                  <button class="btn primary" data-action="cook-food" data-id="${item.id}" ${busy ? 'disabled' : ''}>Cook</button>
+                </div>`,
+                      )
+                      .join('')
+                  : `<p class="muted">Empty — buy food in the Shop (arrives raw).</p>`
+              }
+            </div>
+          </div>
+          <div class="kitchen-card">
+            <h3>🔥 Oven</h3>
+            <p class="muted" id="oven-status">${
+              busy ? `Baking… ${prog}%` : 'Oven ready — pick something from the fridge'
+            }</p>
+            <div class="cook-bar"><div class="cook-fill" id="cook-fill" style="width:${prog}%"></div></div>
+          </div>
+          <div class="kitchen-card">
+            <h3>🍽️ Ready to serve</h3>
+            <div class="kitchen-list">
+              ${
+                cooked.length
+                  ? cooked
+                      .map(
+                        (item) => `
+                <div class="kitchen-row">
+                  <span>${item.icon}</span>
+                  <div>
+                    <div>${esc(item.name)} ×${item.qty}</div>
+                    <div class="muted">Safe to feed</div>
+                  </div>
+                  ${
+                    pet
+                      ? `<button class="btn soft" data-action="use-item" data-id="${item.id}">Feed</button>`
+                      : ''
+                  }
+                </div>`,
+                      )
+                      .join('')
+                  : `<p class="muted">Nothing cooked yet.</p>`
+              }
+            </div>
+          </div>
+        </div>
       </section>`;
   }
 
@@ -1768,6 +1988,9 @@ export class App {
         break;
       case 'bathroom':
         body = this.renderBathroom();
+        break;
+      case 'kitchen':
+        body = this.renderKitchen();
         break;
       case 'shop':
         body = this.renderShop();
