@@ -23,7 +23,6 @@ import {
   ROOMS,
   SAD_COIN_DRAIN_PER_HOUR,
   SCOOPER_ID,
-  SHAKE_DRY_MS,
   SHOP_ITEMS,
   SLIP_HAPPINESS_HIT,
   SLIP_HEALTH_HIT,
@@ -354,7 +353,7 @@ export class GameEngine {
         }
       }
       this.maybeSpawnMesses(now);
-      this.maybeShakeWetPets(now);
+      // No timed shake-dry — towel when you're ready (puddles stay bathroom-only)
       this.maybeSlipOnPuddles(now);
       this.applySadCoinDrain(dtHours, now);
       this.state.lastTick = now;
@@ -527,54 +526,40 @@ export class GameEngine {
     return true;
   }
 
-  /** Wet pets without a towel eventually shake — water everywhere. */
-  private maybeShakeWetPets(now: number): void {
-    for (const pet of this.state.pets) {
-      if (!pet.isWet || pet.wetSince == null) continue;
-      if (now - pet.wetSince < SHAKE_DRY_MS) continue;
-      this.spawnWaterPuddles(pet, now, 3 + Math.floor(Math.random() * 2));
-      pet.isWet = false;
-      pet.wetSince = null;
-      pet.needs = {
-        ...pet.needs,
-        cleanliness: clamp(pet.needs.cleanliness - 8),
-        happiness: clamp(pet.needs.happiness - 6),
-      };
-      this.pushToast(
-        `${pet.name} shook dry — water everywhere! Mop it up before someone slips!`,
-        'warn',
-      );
-    }
-  }
-
-  private spawnWaterPuddles(pet: Pet, now: number, count: number): void {
+  /** Soft splash puddles only while bathing — stay in the bathroom UI. */
+  spawnBathPuddles(petId: string, count = 2): void {
+    const pet = this.state.pets.find((p) => p.id === petId);
+    if (!pet) return;
+    const now = Date.now();
     const room = 8 - this.state.messes.length;
     const n = Math.max(0, Math.min(count, room));
     for (let i = 0; i < n; i++) {
       this.state.messes.push({
         id: crypto.randomUUID(),
         petId: pet.id,
-        x: 10 + Math.random() * 80,
-        y: 16 + Math.random() * 68,
+        x: 12 + Math.random() * 50,
+        y: 20 + Math.random() * 45,
         createdAt: now,
         kind: 'water',
       });
     }
   }
 
-  /** Uncleared puddles are a slip hazard. */
+  /** Uncleared bathroom puddles are a slip hazard (bathroom only). */
   private maybeSlipOnPuddles(now: number): void {
     const puddles = this.waterMesses();
     if (!puddles.length) return;
     if (now - this.lastSlipAt < 14_000) return;
-    const chance = 0.18 + Math.min(3, puddles.length) * 0.12;
+    const chance = 0.12 + Math.min(3, puddles.length) * 0.08;
     if (Math.random() > chance) return;
     this.lastSlipAt = now;
-    const victim =
-      this.getActivePet() ??
-      this.state.pets.find((p) => !p.isSleeping) ??
-      this.state.pets[0];
-    if (!victim) return;
+    // Prefer the pet who made a puddle / is wet — don't punish random housemates
+    const wet = this.state.pets.find((p) => p.isWet && !p.isSleeping);
+    const maker = this.state.pets.find(
+      (p) => puddles.some((m) => m.petId === p.id) && !p.isSleeping,
+    );
+    const victim = wet ?? maker ?? this.getActivePet();
+    if (!victim || victim.isSleeping) return;
     this.updatePet(victim.id, (p) => ({
       ...this.applyNeeds(p, {
         happiness: -SLIP_HAPPINESS_HIT,
@@ -582,7 +567,7 @@ export class GameEngine {
         energy: -5,
       }),
     }));
-    this.pushToast(`Someone slipped on a puddle! Mop the floor!`, 'warn');
+    this.pushToast(`${victim.name} slipped on a bathroom puddle!`, 'warn');
   }
 
   isPetDirty(pet: Pet): boolean {
@@ -911,8 +896,8 @@ export class GameEngine {
         }));
       },
       this.hasTowel()
-        ? `${pet.name} splashed in the tub! Dry them with a towel.`
-        : `${pet.name} splashed in the tub! Get a towel — or they'll shake everywhere!`,
+        ? `${pet.name} is clean and wet — towel them when you're ready.`
+        : `${pet.name} is clean and wet — grab a towel from the shop when you can.`,
       'success',
     );
     return true;
