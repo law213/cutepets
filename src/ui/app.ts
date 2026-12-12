@@ -120,6 +120,20 @@ export class App {
         this.patchBookOwned();
         return;
       }
+      // Shop / care / list panels: tick/toast remounts were yanking scroll back to top
+      if (
+        this.panel === 'shop' ||
+        this.panel === 'care' ||
+        this.panel === 'eggs' ||
+        this.panel === 'pets' ||
+        this.panel === 'room' ||
+        this.panel === 'daily' ||
+        this.panel === 'achievements' ||
+        (this.panel === 'games' && !this.activeGame)
+      ) {
+        this.patchChrome();
+        return;
+      }
       this.render();
     });
     this.root.addEventListener('click', (e) => this.onClick(e));
@@ -399,6 +413,10 @@ export class App {
           if (item?.category === 'food') sfx.feed(this.sound());
           else if (item?.category === 'toy') sfx.play(this.sound());
           else sfx.click(this.sound());
+          // Refresh inventory UIs (subscribe only patches chrome on these panels)
+          if (this.panel === 'care' || this.panel === 'kitchen' || this.panel === 'pets') {
+            this.render();
+          }
         }
         break;
       case 'bathe':
@@ -586,7 +604,11 @@ export class App {
         }
         break;
       case 'buy':
-        if (id && this.game.buyItem(id)) sfx.buy(this.sound());
+        if (id && this.game.buyItem(id)) {
+          sfx.buy(this.sound());
+          // Remount shop so owned/price state updates without waiting for a tick
+          if (this.panel === 'shop') this.render();
+        }
         break;
       case 'shop-tab':
         sfx.click(this.sound());
@@ -2233,7 +2255,7 @@ export class App {
   }
 
   render(): void {
-    const prevScroll = this.root.querySelector('.panel.scroll') as HTMLElement | null;
+    const prevScroll = this.root.querySelector('.panel.scroll, .stage') as HTMLElement | null;
     const scrollTop = prevScroll?.scrollTop ?? 0;
     this.lastToastHtml = '';
 
@@ -2282,8 +2304,14 @@ export class App {
     const wasGame = this.activeGame && this.cleanupGame;
     this.root.innerHTML = this.shell(body);
 
-    const nextScroll = this.root.querySelector('.panel.scroll') as HTMLElement | null;
-    if (nextScroll && scrollTop > 0) nextScroll.scrollTop = scrollTop;
+    const nextScroll = this.root.querySelector('.panel.scroll, .stage') as HTMLElement | null;
+    if (nextScroll && scrollTop > 0) {
+      nextScroll.scrollTop = scrollTop;
+      // Restore again after layout so mobile scroll doesn't jump back
+      requestAnimationFrame(() => {
+        nextScroll.scrollTop = scrollTop;
+      });
+    }
 
     if (
       (this.panel === 'home' && this.root.querySelector('.living-room') && !this.decorateMode) ||
