@@ -54,21 +54,153 @@ function eyes(mood: Mood, cx = 0): string {
     ${smile}`;
 }
 
+function bunnyEyes(mood: Mood): string {
+  if (mood === 'sleeping') {
+    return `
+      <path d="M-22 -10 Q-14 -5 -6 -10" fill="none" stroke="#4a342c" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M6 -10 Q14 -5 22 -10" fill="none" stroke="#4a342c" stroke-width="2.4" stroke-linecap="round"/>
+      <text x="30" y="-34" font-size="13" fill="#4a342c" opacity="0.65">z</text>
+      <text x="38" y="-46" font-size="9" fill="#4a342c" opacity="0.45">z</text>`;
+  }
+  if (mood === 'sick') {
+    return `
+      <ellipse cx="-14" cy="-8" rx="7" ry="8.5" fill="#4a342c"/>
+      <ellipse cx="14" cy="-8" rx="7" ry="8.5" fill="#4a342c"/>
+      <circle cx="-12" cy="-10" r="2" fill="#fff"/>
+      <circle cx="16" cy="-10" r="2" fill="#fff"/>
+      <path d="M-7 12 Q0 7 7 12" fill="none" stroke="#4a342c" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="24" cy="-24" r="7" fill="#9ad4b4" opacity="0.75"/>`;
+  }
+  if (mood === 'sad') {
+    return `
+      <ellipse cx="-14" cy="-6" rx="7" ry="9" fill="#4a342c"/>
+      <ellipse cx="14" cy="-6" rx="7" ry="9" fill="#4a342c"/>
+      <circle cx="-12" cy="-8" r="2.2" fill="#fff"/>
+      <circle cx="16" cy="-8" r="2.2" fill="#fff"/>
+      <path d="M-8 14 Q0 9 8 14" fill="none" stroke="#4a342c" stroke-width="2.1" stroke-linecap="round"/>
+      <path d="M-24 -2 Q-26 6 -22 11" fill="none" stroke="#7ec8e3" stroke-width="2" opacity="0.85"/>`;
+  }
+  const mouth =
+    mood === 'ecstatic'
+      ? `<path d="M-3 10 Q0 16 3 10" fill="none" stroke="#4a342c" stroke-width="1.8" stroke-linecap="round"/>
+         <ellipse cx="-20" cy="2" rx="6" ry="4.5" fill="var(--blush)" opacity="0.7"/>
+         <ellipse cx="20" cy="2" rx="6" ry="4.5" fill="var(--blush)" opacity="0.7"/>`
+      : mood === 'happy'
+        ? `<path d="M-2 10 Q0 14 2 10" fill="none" stroke="#4a342c" stroke-width="1.7" stroke-linecap="round"/>
+           <ellipse cx="-19" cy="2" rx="5" ry="3.8" fill="var(--blush)" opacity="0.6"/>
+           <ellipse cx="19" cy="2" rx="5" ry="3.8" fill="var(--blush)" opacity="0.6"/>`
+        : `<path d="M-2 11 Q0 13 2 11" fill="none" stroke="#4a342c" stroke-width="1.6" stroke-linecap="round"/>`;
+
+  return `
+    <ellipse cx="-15" cy="-10" rx="7.5" ry="9.5" fill="#3b2a24"/>
+    <ellipse cx="15" cy="-10" rx="7.5" ry="9.5" fill="#3b2a24"/>
+    <ellipse cx="-15" cy="-10" rx="5.2" ry="6.5" fill="#5c4034"/>
+    <ellipse cx="15" cy="-10" rx="5.2" ry="6.5" fill="#5c4034"/>
+    <ellipse cx="-12.8" cy="-12.8" rx="2.8" ry="3.2" fill="#fff"/>
+    <ellipse cx="17.2" cy="-12.8" rx="2.8" ry="3.2" fill="#fff"/>
+    <circle cx="-14.2" cy="-8.2" r="1.15" fill="#fff" opacity="0.7"/>
+    <circle cx="15.8" cy="-8.2" r="1.15" fill="#fff" opacity="0.7"/>
+    ${mouth}`;
+}
+
 function bunbun(mood: Mood, stage: Stage): string {
   const c = SPECIES.bunbun!.colors;
+  const furMid = '#d4bda8';
+  const furDark = '#b8977a';
+  const earPink = '#e8a0b0';
+  const nosePink = '#d9788c';
+  const uid = `b${Math.random().toString(36).slice(2, 8)}`;
   return `
     <g class="pet-figure stage-${stage}">
-      <ellipse cx="-28" cy="-48" rx="14" ry="22" fill="${c.primary}" transform="rotate(-18 -28 -48)"/>
-      <ellipse cx="28" cy="-48" rx="14" ry="22" fill="${c.primary}" transform="rotate(18 28 -48)"/>
-      <ellipse cx="-28" cy="-48" rx="7" ry="14" fill="${c.secondary}" transform="rotate(-18 -28 -48)"/>
-      <ellipse cx="28" cy="-48" rx="7" ry="14" fill="${c.secondary}" transform="rotate(18 28 -48)"/>
-      <ellipse cx="0" cy="28" rx="36" ry="32" fill="${c.primary}"/>
-      <ellipse cx="0" cy="32" rx="18" ry="16" fill="${c.secondary}"/>
-      <circle cx="0" cy="-8" r="34" fill="${c.primary}"/>
-      <ellipse cx="-22" cy="48" rx="12" ry="8" fill="${c.accent}"/>
-      <ellipse cx="22" cy="48" rx="12" ry="8" fill="${c.accent}"/>
-      <ellipse cx="0" cy="2" rx="6" ry="5" fill="${c.blush}"/>
-      ${eyes(mood)}
+      <defs>
+        <linearGradient id="${uid}-fur" x1="0.2" y1="0" x2="0.8" y2="1">
+          <stop offset="0%" stop-color="#f3e6d8"/>
+          <stop offset="40%" stop-color="${c.primary}"/>
+          <stop offset="100%" stop-color="${furDark}"/>
+        </linearGradient>
+        <linearGradient id="${uid}-ear" x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0%" stop-color="#f7efe6"/>
+          <stop offset="55%" stop-color="${furMid}"/>
+          <stop offset="100%" stop-color="${furDark}"/>
+        </linearGradient>
+        <radialGradient id="${uid}-head" cx="45%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="#faf3eb"/>
+          <stop offset="55%" stop-color="${c.primary}"/>
+          <stop offset="100%" stop-color="${furMid}"/>
+        </radialGradient>
+        <radialGradient id="${uid}-belly" cx="50%" cy="40%" r="55%">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="100%" stop-color="${c.secondary}"/>
+        </radialGradient>
+      </defs>
+
+      <!-- cotton tail (fluffy layered) -->
+      <ellipse cx="40" cy="28" rx="13" ry="12" fill="#f5f0ea"/>
+      <ellipse cx="42" cy="26" rx="8" ry="7" fill="#fff"/>
+      <ellipse cx="37" cy="30" rx="5" ry="4" fill="#ebe4dc" opacity="0.8"/>
+
+      <!-- haunches / hind legs -->
+      <ellipse cx="-28" cy="38" rx="18" ry="22" fill="${furMid}"/>
+      <ellipse cx="26" cy="38" rx="18" ry="22" fill="${furMid}"/>
+      <ellipse cx="-30" cy="52" rx="18" ry="10" fill="${furDark}"/>
+      <ellipse cx="28" cy="52" rx="18" ry="10" fill="${furDark}"/>
+      <ellipse cx="-30" cy="51" rx="11" ry="5" fill="#f0e6dc" opacity="0.75"/>
+      <ellipse cx="28" cy="51" rx="11" ry="5" fill="#f0e6dc" opacity="0.75"/>
+
+      <!-- torso (longer, rabbit-like) -->
+      <ellipse cx="-2" cy="26" rx="30" ry="26" fill="url(#${uid}-fur)"/>
+      <ellipse cx="-2" cy="30" rx="18" ry="17" fill="url(#${uid}-belly)"/>
+
+      <!-- front paws tucked -->
+      <ellipse cx="-12" cy="40" rx="8" ry="12" fill="${furMid}"/>
+      <ellipse cx="10" cy="40" rx="8" ry="12" fill="${furMid}"/>
+      <ellipse cx="-12" cy="47" rx="7" ry="5" fill="#efe6dc"/>
+      <ellipse cx="10" cy="47" rx="7" ry="5" fill="#efe6dc"/>
+      <path d="M-16 48 L-14 50 M-12 49 L-12 51 M-8 48 L-10 50" stroke="${furDark}" stroke-width="1" opacity="0.45"/>
+      <path d="M6 48 L8 50 M10 49 L10 51 M14 48 L12 50" stroke="${furDark}" stroke-width="1" opacity="0.45"/>
+
+      <!-- tall tapered ears -->
+      <g transform="translate(-20,-18) rotate(-8)">
+        <path d="M0 8 C-10 -8 -11 -40 -4 -58 C0 -66 6 -66 9 -58 C14 -40 12 -8 4 8 Z" fill="url(#${uid}-ear)"/>
+        <path d="M1 4 C-4 -8 -5 -36 0 -52 C2 -58 5 -58 6 -52 C10 -36 8 -8 3 4 Z" fill="${earPink}" opacity="0.88"/>
+        <path d="M2 -8 C1 -22 2 -40 3 -48" fill="none" stroke="#d4889a" stroke-width="1.2" opacity="0.5"/>
+      </g>
+      <g transform="translate(18,-18) rotate(10)">
+        <path d="M0 8 C-10 -8 -11 -40 -4 -58 C0 -66 6 -66 9 -58 C14 -40 12 -8 4 8 Z" fill="url(#${uid}-ear)"/>
+        <path d="M1 4 C-4 -8 -5 -36 0 -52 C2 -58 5 -58 6 -52 C10 -36 8 -8 3 4 Z" fill="${earPink}" opacity="0.88"/>
+        <path d="M2 -8 C1 -22 2 -40 3 -48" fill="none" stroke="#d4889a" stroke-width="1.2" opacity="0.5"/>
+      </g>
+
+      <!-- head (slightly longer muzzle plane) -->
+      <ellipse cx="0" cy="-8" rx="30" ry="28" fill="url(#${uid}-head)"/>
+      <!-- soft cheek ruffs -->
+      <path d="M-28 -2 Q-38 6 -30 16 Q-22 10 -20 2 Z" fill="${furMid}" opacity="0.7"/>
+      <path d="M28 -2 Q38 6 30 16 Q22 10 20 2 Z" fill="${furMid}" opacity="0.7"/>
+      <ellipse cx="-22" cy="4" rx="10" ry="9" fill="${c.primary}" opacity="0.45"/>
+      <ellipse cx="22" cy="4" rx="10" ry="9" fill="${c.primary}" opacity="0.45"/>
+
+      <!-- brow ridge / fur break -->
+      <path d="M-18 -18 Q0 -24 18 -18" fill="none" stroke="${furMid}" stroke-width="3" opacity="0.35"/>
+      <ellipse cx="-10" cy="-20" rx="9" ry="6" fill="#fff" opacity="0.22"/>
+
+      <!-- muzzle -->
+      <ellipse cx="0" cy="6" rx="13" ry="10" fill="#faf6f1"/>
+      <ellipse cx="-5" cy="5" rx="5" ry="4" fill="#fff" opacity="0.35"/>
+      <!-- Y-shaped rabbit nose -->
+      <ellipse cx="0" cy="3.5" rx="4.2" ry="3.2" fill="${nosePink}"/>
+      <path d="M0 6.2 L0 11.5" stroke="#5a4036" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M0 11.5 Q-5.5 15 -9 13.2" fill="none" stroke="#5a4036" stroke-width="1.35" stroke-linecap="round"/>
+      <path d="M0 11.5 Q5.5 15 9 13.2" fill="none" stroke="#5a4036" stroke-width="1.35" stroke-linecap="round"/>
+
+      <!-- whiskers -->
+      <path d="M-11 5 Q-26 1 -40 2" fill="none" stroke="#5a4036" stroke-width="1.05" opacity="0.4"/>
+      <path d="M-11 8 Q-28 9 -40 13" fill="none" stroke="#5a4036" stroke-width="1.05" opacity="0.38"/>
+      <path d="M-10 3 Q-24 -3 -36 -8" fill="none" stroke="#5a4036" stroke-width="1" opacity="0.32"/>
+      <path d="M11 5 Q26 1 40 2" fill="none" stroke="#5a4036" stroke-width="1.05" opacity="0.4"/>
+      <path d="M11 8 Q28 9 40 13" fill="none" stroke="#5a4036" stroke-width="1.05" opacity="0.38"/>
+      <path d="M10 3 Q24 -3 36 -8" fill="none" stroke="#5a4036" stroke-width="1" opacity="0.32"/>
+
+      ${bunnyEyes(mood)}
     </g>`;
 }
 
@@ -188,13 +320,13 @@ export function renderPetSvg(
   const colors = SPECIES[species]!.colors;
   const body = RENDERERS[species](mood, stage);
   return `
-    <svg class="pet-svg" viewBox="-80 -80 160 160" width="${size}" height="${size}" style="--blush:${colors.blush}" aria-hidden="true">
+    <svg class="pet-svg" viewBox="-80 -90 160 180" width="${size}" height="${size}" style="--blush:${colors.blush}" aria-hidden="true">
       <defs>
-        <filter id="softShadow" x="-30%" y="-30%" width="160%" height="160%">
+        <filter id="softShadow-${species}" x="-30%" y="-30%" width="160%" height="160%">
           <feDropShadow dx="0" dy="6" stdDeviation="4" flood-opacity="0.18"/>
         </filter>
       </defs>
-      <g filter="url(#softShadow)" transform="scale(${scale})">
+      <g filter="url(#softShadow-${species})" transform="scale(${scale})">
         ${body}
       </g>
     </svg>`;
