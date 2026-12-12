@@ -42,6 +42,78 @@ export const HUNGER_THOUGHTS: Record<string, string> = {
 
 export const SCOOPER_ID = 'tool_scooper';
 
+/** Coins lost per hour for each sad pet. */
+export const SAD_COIN_DRAIN_PER_HOUR = 14;
+
+/** Daily login treasures — cycles with streak day. */
+export const DAILY_TREASURES: {
+  id: string;
+  name: string;
+  icon: string;
+  coins: number;
+  items: { id: string; qty: number }[];
+  blurb: string;
+}[] = [
+  {
+    id: 'bronze',
+    name: 'Bronze Chest',
+    icon: '📦',
+    coins: 30,
+    items: [{ id: 'food_kibble', qty: 2 }],
+    blurb: 'A simple starter chest',
+  },
+  {
+    id: 'silver',
+    name: 'Silver Chest',
+    icon: '🎁',
+    coins: 45,
+    items: [
+      { id: 'food_berries', qty: 1 },
+      { id: 'toy_ball', qty: 1 },
+    ],
+    blurb: 'Treats and a toy inside',
+  },
+  {
+    id: 'golden',
+    name: 'Golden Chest',
+    icon: '🏆',
+    coins: 70,
+    items: [
+      { id: 'food_treat', qty: 2 },
+      { id: 'medicine_basic', qty: 1 },
+    ],
+    blurb: 'Shiny rewards for loyal keepers',
+  },
+  {
+    id: 'crystal',
+    name: 'Crystal Chest',
+    icon: '💎',
+    coins: 90,
+    items: [
+      { id: 'food_feast', qty: 1 },
+      { id: 'toy_flute', qty: 1 },
+    ],
+    blurb: 'Sparkly haul from the vault',
+  },
+  {
+    id: 'rainbow',
+    name: 'Rainbow Chest',
+    icon: '🌈',
+    coins: 120,
+    items: [
+      { id: 'food_feast', qty: 1 },
+      { id: 'medicine_elixir', qty: 1 },
+      { id: 'toy_yarn', qty: 1 },
+    ],
+    blurb: 'The grand daily prize',
+  },
+];
+
+export function treasureForStreak(streak: number) {
+  const idx = Math.max(0, (streak - 1) % DAILY_TREASURES.length);
+  return DAILY_TREASURES[idx]!;
+}
+
 export const STAGE_THRESHOLDS = {
   child: 40,
   adult: 120,

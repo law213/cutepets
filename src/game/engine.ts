@@ -9,12 +9,14 @@ import {
   POOP_COOLDOWN_MS,
   POOP_THRESHOLD,
   ROOMS,
+  SAD_COIN_DRAIN_PER_HOUR,
   SCOOPER_ID,
   SHOP_ITEMS,
   STAGE_THRESHOLDS,
   dayKey,
   petBreedLabel,
   pickDragonVariant,
+  treasureForStreak,
 } from './data';
 import { loadGame, resetGame, saveGame } from './save';
 import type {
@@ -68,6 +70,11 @@ export class GameEngine {
   toasts: Toast[] = [];
   private listeners = new Set<Listener>();
   private saveTimer: number | null = null;
+  private sadCoinAcc = 0;
+  private lastSadToastAt = 0;
+  private lastToastKey = '';
+  private lastToastAt = 0;
+  private sleepLockUntil = 0;
 
   constructor() {
     this.state = loadGame();
@@ -97,10 +104,18 @@ export class GameEngine {
     this.checkAchievements(true);
     this.persist();
     if (toast) this.pushToast(toast, kind);
-    this.emit();
+    else this.emit();
   }
 
   pushToast(message: string, kind: Toast['kind'] = 'info'): void {
+    const now = Date.now();
+    // Deduplicate identical alerts (stops triple sleep spam)
+    if (message === this.lastToastKey && now - this.lastToastAt < 2200) {
+      return;
+    }
+    if (this.toasts.some((t) => t.message === message)) return;
+    this.lastToastKey = message;
+    this.lastToastAt = now;
     const id = crypto.randomUUID();
     this.toasts = [...this.toasts.slice(-4), { id, message, kind }];
     this.emit();
@@ -119,6 +134,10 @@ export class GameEngine {
   getMood(pet: Pet): Mood {
     if (pet.isSleeping) return 'sleeping';
     if (pet.needs.health < 35) return 'sick';
+    // Low energy → sleepy eyes & Z's (before they nap)
+    if (pet.needs.energy < 38) return 'tired';
+    // Bored / low joy → sad
+    if (pet.needs.happiness < 42) return 'sad';
     const avg =
       (pet.needs.hunger +
         pet.needs.happiness +
@@ -144,6 +163,7 @@ export class GameEngine {
     for (let i = 0; i < steps; i++) {
       this.maybeSpawnMesses(now - (steps - i) * POOP_COOLDOWN_MS, false);
     }
+    this.applySadCoinDrain(hours, now);
     this.state.lastTick = now;
   }
 
@@ -200,6 +220,14 @@ export class GameEngine {
       };
     }
 
+    // Boredom slide: when joy dips, they get sad faster without playtime
+    if (!pet.isSleeping && needs.happiness < 58 && needs.happiness >= 42) {
+      needs = {
+        ...needs,
+        happiness: clamp(needs.happiness - 5 * hours),
+      };
+    }
+
     return { ...pet, needs };
   }
 
@@ -210,6 +238,7 @@ export class GameEngine {
     if (dtHours > 0.0002) {
       this.state.pets = this.state.pets.map((pet) => this.decayPet(pet, dtHours, now));
       this.maybeSpawnMesses(now);
+      this.applySadCoinDrain(dtHours, now);
       this.state.lastTick = now;
       this.autoHatchReadyEggs();
       this.checkAchievements(true);
@@ -217,6 +246,34 @@ export class GameEngine {
       this.emit();
     } else {
       this.autoHatchReadyEggs();
+    }
+  }
+
+  /** Sad pets slowly drain your coins until you cheer them up. */
+  private applySadCoinDrain(hours: number, now: number): void {
+    const sadPets = this.state.pets.filter(
+      (p) => !p.isSleeping && this.getMood(p) === 'sad',
+    );
+    if (!sadPets.length || hours <= 0) return;
+    this.sadCoinAcc += sadPets.length * SAD_COIN_DRAIN_PER_HOUR * hours;
+    if (this.sadCoinAcc < 1) return;
+    const take = Math.min(Math.floor(this.sadCoinAcc), this.state.coins);
+    if (take <= 0) {
+      this.sadCoinAcc = Math.min(this.sadCoinAcc, 1);
+      return;
+    }
+    this.sadCoinAcc -= take;
+    this.state.coins -= take;
+    if (now - this.lastSadToastAt > 18_000) {
+      this.lastSadToastAt = now;
+      const names = sadPets
+        .slice(0, 2)
+        .map((p) => p.name)
+        .join(' & ');
+      this.pushToast(
+        `${names} ${sadPets.length > 1 ? 'are' : 'is'} sad — lost ${take}💰`,
+        'warn',
+      );
     }
   }
 
@@ -500,6 +557,10 @@ export class GameEngine {
   }
 
   putToSleep(): boolean {
+    const now = Date.now();
+    if (now < this.sleepLockUntil) return false;
+    this.sleepLockUntil = now + 700;
+
     const pet = this.getActivePet();
     if (!pet) return false;
     if (pet.isSleeping) {
@@ -642,17 +703,22 @@ export class GameEngine {
     if (this.state.daily.lastClaimDay === yesterday) streak += 1;
     else streak = 1;
 
-    const reward = Math.min(20 + streak * 10, 120);
+    const treasure = treasureForStreak(streak);
+    const streakBonus = Math.min(8 * Math.max(0, streak - 1), 40);
+    const coins = treasure.coins + streakBonus;
     this.mutate(
       () => {
         this.state.daily = { lastClaimDay: today, streak };
-        this.state.coins += reward;
-        this.state.stats.coinsEarned += reward;
+        this.state.coins += coins;
+        this.state.stats.coinsEarned += coins;
+        for (const item of treasure.items) {
+          this.addItem(item.id, item.qty);
+        }
       },
-      `Day ${streak} reward: +${reward} coins!`,
+      `${treasure.icon} ${treasure.name}! +${coins}💰`,
       'success',
     );
-    return reward;
+    return coins;
   }
 
   toggleSound(): void {
@@ -668,6 +734,9 @@ export class GameEngine {
   }
 
   private checkAchievements(award: boolean): void {
+    let unlocked = 0;
+    let rewardSum = 0;
+    let firstName = '';
     for (const ach of ACHIEVEMENTS) {
       if (this.state.achievements[ach.id]) continue;
       if (ach.check(this.state)) {
@@ -676,8 +745,17 @@ export class GameEngine {
           this.state.claimedAchievements.push(ach.id);
           this.state.coins += ach.reward;
           this.state.stats.coinsEarned += ach.reward;
-          this.pushToast(`Achievement: ${ach.name} (+${ach.reward}💰)`, 'success');
+          unlocked += 1;
+          rewardSum += ach.reward;
+          if (!firstName) firstName = ach.name;
         }
+      }
+    }
+    if (award && unlocked > 0) {
+      if (unlocked === 1) {
+        this.pushToast(`Achievement: ${firstName} (+${rewardSum}💰)`, 'success');
+      } else {
+        this.pushToast(`${unlocked} achievements! (+${rewardSum}💰)`, 'success');
       }
     }
   }

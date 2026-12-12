@@ -1,5 +1,5 @@
 export type Stage = 'baby' | 'child' | 'adult';
-export type Mood = 'ecstatic' | 'happy' | 'okay' | 'sad' | 'sick' | 'sleeping';
+export type Mood = 'ecstatic' | 'happy' | 'okay' | 'tired' | 'sad' | 'sick' | 'sleeping';
 
 export type SpeciesId =
   | 'bunbun'
