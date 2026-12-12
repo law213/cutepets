@@ -275,8 +275,6 @@ function dragoEyes(mood: Mood): string {
     <ellipse cx="16" cy="${eyeY - 3}" rx="3.2" ry="3.6" fill="#fff"/>
     <circle cx="-14.5" cy="${eyeY + 2}" r="1.5" fill="#fff" opacity="0.8"/>
     <circle cx="11.5" cy="${eyeY + 2}" r="1.5" fill="#fff" opacity="0.8"/>
-    <path d="M-22 ${eyeY - 8} Q-13 ${eyeY - 14} -4 ${eyeY - 8}" fill="none" stroke="${SPECIES.drago!.colors.accent}" stroke-width="2.2" stroke-linecap="round" opacity="0.35"/>
-    <path d="M4 ${eyeY - 8} Q13 ${eyeY - 14} 22 ${eyeY - 8}" fill="none" stroke="${SPECIES.drago!.colors.accent}" stroke-width="2.2" stroke-linecap="round" opacity="0.35"/>
     ${extras}`;
 }
 
