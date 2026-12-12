@@ -4,6 +4,7 @@ import {
   ACHIEVEMENTS,
   DRAGON_VARIANTS,
   EGGS,
+  HUNGER_THOUGHTS,
   ROOMS,
   SHOP_ITEMS,
   SPECIES,
@@ -13,6 +14,8 @@ import {
 import type { GameEngine } from '../game/engine';
 import type { Egg, Mood, PanelId, Pet, ShopItem } from '../game/types';
 import { MINI_GAMES, mountMiniGame, type MiniGameId } from '../minigames/games';
+
+type WalkState = { x: number; y: number; vx: number; facing: 1 | -1; bob: number };
 
 const NEED_META: { key: keyof Pet['needs']; label: string; icon: string }[] = [
   { key: 'hunger', label: 'Hunger', icon: '🍽️' },
@@ -44,6 +47,8 @@ export class App {
   private cleanupGame: (() => void) | null = null;
   private root: HTMLElement;
   private game: GameEngine;
+  private petWalk = new Map<string, WalkState>();
+  private walkRaf = 0;
 
   constructor(root: HTMLElement, game: GameEngine) {
     this.root = root;
@@ -52,6 +57,12 @@ export class App {
       // Avoid wiping in-progress mini-games on toast/coin updates
       if (this.activeGame && this.panel === 'games') {
         this.patchChrome();
+        return;
+      }
+      // Keep living-room walkers mounted; only refresh overlays/chrome
+      if (this.panel === 'home' && this.root.querySelector('.living-room')) {
+        this.patchChrome();
+        this.patchLivingRoom();
         return;
       }
       this.render();
@@ -126,10 +137,13 @@ export class App {
         }
         break;
       case 'bathe':
-        if (this.game.bathe()) sfx.clean(this.sound());
+        if (this.game.bathe(id)) sfx.clean(this.sound());
         break;
       case 'sleep':
         if (this.game.putToSleep()) sfx.sleep(this.sound());
+        break;
+      case 'scoop':
+        if (id && this.game.scoopMess(id)) sfx.scoop(this.sound());
         break;
       case 'buy':
         if (id && this.game.buyItem(id)) sfx.buy(this.sound());
@@ -287,9 +301,270 @@ export class App {
       </div>`;
   }
 
+  private ensureWalkState(pets: Pet[]): void {
+    const ids = new Set(pets.map((p) => p.id));
+    for (const id of [...this.petWalk.keys()]) {
+      if (!ids.has(id)) this.petWalk.delete(id);
+    }
+    pets.forEach((p, i) => {
+      if (this.petWalk.has(p.id)) return;
+      const lane = 38 + (i % 3) * 16;
+      this.petWalk.set(p.id, {
+        x: 14 + ((i * 23) % 66) + Math.random() * 8,
+        y: lane + Math.random() * 8,
+        vx: (i % 2 === 0 ? 1 : -1) * (0.35 + Math.random() * 0.45),
+        facing: i % 2 === 0 ? 1 : -1,
+        bob: Math.random() * Math.PI * 2,
+      });
+    });
+  }
+
+  private startWalking(): void {
+    if (this.walkRaf) return;
+    let last = performance.now();
+    const step = (now: number) => {
+      if (this.panel !== 'home' || !this.root.querySelector('.living-room')) {
+        this.walkRaf = 0;
+        return;
+      }
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const pets = this.game.state.pets;
+      this.ensureWalkState(pets);
+      for (const pet of pets) {
+        const w = this.petWalk.get(pet.id);
+        if (!w) continue;
+        const el = this.root.querySelector(`[data-room-pet="${pet.id}"]`) as HTMLElement | null;
+        if (!el) continue;
+        const art = el.querySelector('.room-pet-art') as HTMLElement | null;
+        if (pet.isSleeping) {
+          el.style.transform = 'translate(-50%, -100%)';
+          if (art) art.style.transform = `scaleX(${w.facing})`;
+          el.classList.add('is-sleeping');
+          continue;
+        }
+        el.classList.remove('is-sleeping');
+        w.x += w.vx * dt * 18;
+        w.bob += dt * 6;
+        if (w.x < 8) {
+          w.x = 8;
+          w.vx = Math.abs(w.vx);
+          w.facing = 1;
+        } else if (w.x > 92) {
+          w.x = 92;
+          w.vx = -Math.abs(w.vx);
+          w.facing = -1;
+        }
+        // Occasional direction change
+        if (Math.random() < 0.004) {
+          w.vx *= -1;
+          w.facing = w.vx >= 0 ? 1 : -1;
+        }
+        const bounce = Math.sin(w.bob) * 3;
+        el.style.left = `${w.x}%`;
+        el.style.top = `${w.y}%`;
+        el.style.transform = `translate(-50%, -100%) translateY(${bounce}px)`;
+        if (art) art.style.transform = `scaleX(${w.facing})`;
+      }
+      this.walkRaf = window.requestAnimationFrame(step);
+    };
+    this.walkRaf = window.requestAnimationFrame(step);
+  }
+
+  private roomPetMarkup(pet: Pet, activeId: string | null): string {
+    const mood = this.game.getMood(pet) as Mood;
+    const dirty = this.game.isPetDirty(pet);
+    const hungry = this.game.isPetHungry(pet);
+    const food = HUNGER_THOUGHTS[pet.species] ?? '🍪';
+    const walk = this.petWalk.get(pet.id) ?? { x: 50, y: 50, facing: 1 as const };
+    const size = pet.stage === 'baby' ? 88 : pet.stage === 'child' ? 108 : 128;
+    return `
+      <button
+        class="room-pet ${pet.id === activeId ? 'selected' : ''} ${dirty ? 'dirty' : ''} ${hungry ? 'hungry' : ''} mood-${mood}"
+        data-action="select-pet"
+        data-id="${pet.id}"
+        data-room-pet="${pet.id}"
+        style="left:${walk.x}%; top:${walk.y}%; transform: translate(-50%, -100%)"
+        title="${esc(pet.name)}"
+      >
+        ${
+          hungry
+            ? `<span class="thought-bubble" aria-hidden="true"><span class="thought-food">${food}</span></span>`
+            : ''
+        }
+        <span class="room-pet-art" style="transform: scaleX(${walk.facing})">
+          ${renderPetSvg(pet.species, pet.stage, mood, size, pet.variant)}
+          ${
+            dirty
+              ? `<span class="dirt-overlay" aria-hidden="true">
+                   <span class="leaf l1">🍃</span>
+                   <span class="leaf l2">🍂</span>
+                   <span class="stick s1"></span>
+                   <span class="stick s2"></span>
+                   <span class="stink sk1"></span>
+                   <span class="stink sk2"></span>
+                   <span class="stink sk3"></span>
+                 </span>`
+              : ''
+          }
+        </span>
+        <span class="room-pet-name">${esc(pet.name)}</span>
+      </button>`;
+  }
+
+  private messMarkup(): string {
+    return this.game.state.messes
+      .map(
+        (m) => `
+      <button
+        class="floor-mess"
+        data-action="scoop"
+        data-id="${m.id}"
+        style="left:${m.x}%; top:${m.y}%"
+        title="${this.game.hasScooper() ? 'Scoop it up' : 'Need a Poop Scooper!'}"
+      >
+        <span class="mess-pile" aria-hidden="true"></span>
+      </button>`,
+      )
+      .join('');
+  }
+
+  private homeDock(pet: Pet): string {
+    const mood = this.game.getMood(pet) as Mood;
+    const breed = petBreedLabel(pet.species, pet.variant);
+    const nextStage =
+      pet.stage === 'baby'
+        ? STAGE_THRESHOLDS.child
+        : pet.stage === 'child'
+          ? STAGE_THRESHOLDS.adult
+          : null;
+    return `
+      <div class="home-dock" data-dock-pet="${pet.id}">
+        <div class="pet-meta">
+          <button class="name-btn" data-action="rename" title="Rename">
+            <span class="pet-name">${esc(pet.name)}</span>
+            <span class="edit-hint">✎</span>
+          </button>
+          <div class="pet-sub">
+            <span class="pill">${breed}</span>
+            <span class="pill stage">${pet.stage}</span>
+            <span class="pill mood">${mood}</span>
+          </div>
+        </div>
+        ${
+          nextStage
+            ? `<div class="growth">
+                 <span>Growth</span>
+                 <div class="need-track growth-track"><div class="need-fill high" style="width:${Math.min(100, (pet.carePoints / nextStage) * 100)}%"></div></div>
+               </div>`
+            : `<div class="growth grown">Fully grown ✨</div>`
+        }
+        <div class="needs-panel compact">
+          ${NEED_META.map((n) => this.needBar(pet.needs[n.key], n.label, n.icon)).join('')}
+        </div>
+        <div class="quick-actions">
+          <button class="btn soft" data-action="nav" data-panel="care">Care</button>
+          <button class="btn soft" data-action="bathe" data-id="${pet.id}">Bath</button>
+          <button class="btn soft" data-action="sleep">${pet.isSleeping ? 'Wake' : 'Sleep'}</button>
+          <button class="btn primary" data-action="nav" data-panel="games">Play</button>
+        </div>
+      </div>`;
+  }
+
+  private patchLivingRoom(): void {
+    const room = this.root.querySelector('.living-room');
+    if (!room) return;
+    const pets = this.game.state.pets;
+    this.ensureWalkState(pets);
+    const active = this.game.getActivePet();
+    const activeId = active?.id ?? null;
+
+    // Sync pet nodes (add/remove without full remount when possible)
+    const floor = this.root.querySelector('.living-floor');
+    if (floor) {
+      const existing = new Set(
+        Array.from(floor.querySelectorAll('[data-room-pet]')).map(
+          (el) => (el as HTMLElement).dataset.roomPet!,
+        ),
+      );
+      for (const pet of pets) {
+        let el = floor.querySelector(`[data-room-pet="${pet.id}"]`) as HTMLElement | null;
+        if (!el) {
+          floor.insertAdjacentHTML('beforeend', this.roomPetMarkup(pet, activeId));
+          el = floor.querySelector(`[data-room-pet="${pet.id}"]`) as HTMLElement;
+        }
+        if (!el) continue;
+        el.classList.toggle('selected', pet.id === activeId);
+        el.classList.toggle('dirty', this.game.isPetDirty(pet));
+        el.classList.toggle('hungry', this.game.isPetHungry(pet));
+        // Refresh overlays
+        const art = el.querySelector('.room-pet-art');
+        if (art) {
+          const dirty = this.game.isPetDirty(pet);
+          let overlay = art.querySelector('.dirt-overlay');
+          if (dirty && !overlay) {
+            art.insertAdjacentHTML(
+              'beforeend',
+              `<span class="dirt-overlay" aria-hidden="true">
+                 <span class="leaf l1">🍃</span>
+                 <span class="leaf l2">🍂</span>
+                 <span class="stick s1"></span>
+                 <span class="stick s2"></span>
+                 <span class="stink sk1"></span>
+                 <span class="stink sk2"></span>
+                 <span class="stink sk3"></span>
+               </span>`,
+            );
+          } else if (!dirty && overlay) {
+            overlay.remove();
+          }
+        }
+        const hungry = this.game.isPetHungry(pet);
+        let bubble = el.querySelector('.thought-bubble');
+        if (hungry && !bubble) {
+          const food = HUNGER_THOUGHTS[pet.species] ?? '🍪';
+          el.insertAdjacentHTML(
+            'afterbegin',
+            `<span class="thought-bubble" aria-hidden="true"><span class="thought-food">${food}</span></span>`,
+          );
+        } else if (!hungry && bubble) {
+          bubble.remove();
+        }
+        existing.delete(pet.id);
+      }
+      for (const gone of existing) {
+        floor.querySelector(`[data-room-pet="${gone}"]`)?.remove();
+      }
+
+      // Refresh messes
+      floor.querySelectorAll('.floor-mess').forEach((n) => n.remove());
+      floor.insertAdjacentHTML('beforeend', this.messMarkup());
+    }
+
+    const banner = this.root.querySelector('.mess-banner');
+    const messCount = this.game.state.messes.length;
+    const hasScooper = this.game.hasScooper();
+    if (banner) {
+      if (messCount === 0) {
+        banner.classList.add('hidden');
+      } else {
+        banner.classList.remove('hidden');
+        banner.innerHTML = hasScooper
+          ? `<span>💩 ${messCount} mess${messCount > 1 ? 'es' : ''} — tap to scoop</span>`
+          : `<span>💩 ${messCount} mess${messCount > 1 ? 'es' : ''} — buy a Poop Scooper!</span>
+             <button class="btn tiny primary" data-action="nav" data-panel="shop">Shop</button>`;
+      }
+    }
+
+    const dockHost = this.root.querySelector('.home-dock-host');
+    if (dockHost && active) {
+      dockHost.innerHTML = this.homeDock(active);
+    }
+  }
+
   private renderHome(): string {
-    const pet = this.game.getActivePet();
-    if (!pet) {
+    const pets = this.game.state.pets;
+    if (!pets.length) {
       const egg = this.game.state.eggs[0];
       if (egg) return this.renderEggsFocus(egg);
       return `
@@ -303,54 +578,38 @@ export class App {
         </section>`;
     }
 
-    const mood = this.game.getMood(pet) as Mood;
-    const breed = petBreedLabel(pet.species, pet.variant);
-    const nextStage =
-      pet.stage === 'baby'
-        ? STAGE_THRESHOLDS.child
-        : pet.stage === 'child'
-          ? STAGE_THRESHOLDS.adult
-          : null;
+    this.ensureWalkState(pets);
+    const active = this.game.getActivePet() ?? pets[0]!;
+    const messCount = this.game.state.messes.length;
+    const hasScooper = this.game.hasScooper();
 
     return `
-      <section class="panel home">
-        <div class="room-bg" aria-hidden="true">
-          <div class="room-floor"></div>
-          <div class="room-decor d1"></div>
-          <div class="room-decor d2"></div>
-        </div>
-        <div class="pet-stage">
-          <div class="pet-meta">
-            <button class="name-btn" data-action="rename" title="Rename">
-              <span class="pet-name">${esc(pet.name)}</span>
-              <span class="edit-hint">✎</span>
-            </button>
-            <div class="pet-sub">
-              <span class="pill">${breed}</span>
-              <span class="pill stage">${pet.stage}</span>
-              <span class="pill mood">${mood}</span>
-            </div>
-          </div>
-          <div class="pet-visual ${pet.isSleeping ? 'sleeping' : 'idle'} mood-${mood}">
-            ${renderPetSvg(pet.species, pet.stage, mood, 240, pet.variant)}
-          </div>
+      <section class="panel home living">
+        <div class="mess-banner ${messCount ? '' : 'hidden'}">
           ${
-            nextStage
-              ? `<div class="growth">
-                   <span>Growth</span>
-                   <div class="need-track growth-track"><div class="need-fill high" style="width:${Math.min(100, (pet.carePoints / nextStage) * 100)}%"></div></div>
-                 </div>`
-              : `<div class="growth grown">Fully grown ✨</div>`
+            messCount
+              ? hasScooper
+                ? `<span>💩 ${messCount} mess${messCount > 1 ? 'es' : ''} — tap to scoop</span>`
+                : `<span>💩 ${messCount} mess${messCount > 1 ? 'es' : ''} — buy a Poop Scooper!</span>
+                   <button class="btn tiny primary" data-action="nav" data-panel="shop">Shop</button>`
+              : ''
           }
-          <div class="needs-panel">
-            ${NEED_META.map((n) => this.needBar(pet.needs[n.key], n.label, n.icon)).join('')}
+        </div>
+        <div class="living-room" aria-label="Living room">
+          <div class="living-wall">
+            <div class="living-window"></div>
+            <div class="living-shelf"></div>
+            <div class="living-plant"></div>
           </div>
-          <div class="quick-actions">
-            <button class="btn soft" data-action="nav" data-panel="care">Care</button>
-            <button class="btn soft" data-action="bathe">Bathe</button>
-            <button class="btn soft" data-action="sleep">${pet.isSleeping ? 'Wake' : 'Sleep'}</button>
-            <button class="btn primary" data-action="nav" data-panel="games">Play</button>
+          <div class="living-floor">
+            <div class="living-rug"></div>
+            <div class="living-couch" aria-hidden="true"></div>
+            ${pets.map((p) => this.roomPetMarkup(p, active.id)).join('')}
+            ${this.messMarkup()}
           </div>
+        </div>
+        <div class="home-dock-host">
+          ${this.homeDock(active)}
         </div>
       </section>`;
   }
@@ -460,6 +719,7 @@ export class App {
       { id: 'food', label: 'Food' },
       { id: 'toy', label: 'Toys' },
       { id: 'medicine', label: 'Meds' },
+      { id: 'tool', label: 'Tools' },
       { id: 'decor', label: 'Rooms' },
       { id: 'egg', label: 'Eggs' },
     ];
@@ -468,7 +728,7 @@ export class App {
       <section class="panel scroll">
         <header class="panel-head">
           <h2>Shop</h2>
-          <p>Spend coins on treats, toys, rooms & eggs</p>
+          <p>Spend coins on treats, toys, tools, rooms & eggs</p>
         </header>
         <div class="tabs">
           ${tabs
@@ -485,6 +745,9 @@ export class App {
                 (item.category === 'decor' &&
                   item.roomId &&
                   this.game.state.ownedDecor.includes(item.roomId)) ||
+                (item.category === 'tool' &&
+                  !item.stackable &&
+                  this.game.inventoryQty(item.id) > 0) ||
                 false;
               const canAfford = this.game.state.coins >= item.price;
               return `
@@ -690,6 +953,13 @@ export class App {
 
     const wasGame = this.activeGame && this.cleanupGame;
     this.root.innerHTML = this.shell(body);
+
+    if (this.panel === 'home' && this.root.querySelector('.living-room')) {
+      this.startWalking();
+    } else if (this.walkRaf) {
+      window.cancelAnimationFrame(this.walkRaf);
+      this.walkRaf = 0;
+    }
 
     if (this.activeGame && this.panel === 'games') {
       const mount = this.root.querySelector('#minigame-root') as HTMLElement | null;

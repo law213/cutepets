@@ -1,9 +1,15 @@
 import {
   ACHIEVEMENTS,
   EGGS,
+  DIRTY_THRESHOLD,
+  HUNGER_THOUGHT_THRESHOLD,
+  MESS_HAPPINESS_DRAIN_PER_HOUR,
   NEED_DECAY_PER_HOUR,
   PET_NAMES,
+  POOP_COOLDOWN_MS,
+  POOP_THRESHOLD,
   ROOMS,
+  SCOOPER_ID,
   SHOP_ITEMS,
   STAGE_THRESHOLDS,
   dayKey,
@@ -14,6 +20,7 @@ import { loadGame, resetGame, saveGame } from './save';
 import type {
   Egg,
   EggTypeId,
+  FloorMess,
   GameState,
   Mood,
   NeedKey,
@@ -22,6 +29,13 @@ import type {
   SpeciesId,
   Stage,
 } from './types';
+
+export {
+  DIRTY_THRESHOLD,
+  HUNGER_THOUGHT_THRESHOLD,
+  POOP_THRESHOLD,
+  SCOOPER_ID,
+};
 
 export type Toast = { id: string; message: string; kind?: 'info' | 'success' | 'warn' };
 export type Listener = () => void;
@@ -125,6 +139,11 @@ export class GameEngine {
     if (hours <= 0) return;
 
     this.state.pets = this.state.pets.map((pet) => this.decayPet(pet, hours, now));
+    // Simulate missed baths while away (at most a few messes)
+    const steps = Math.min(6, Math.floor(elapsedMs / POOP_COOLDOWN_MS));
+    for (let i = 0; i < steps; i++) {
+      this.maybeSpawnMesses(now - (steps - i) * POOP_COOLDOWN_MS, false);
+    }
     this.state.lastTick = now;
   }
 
@@ -142,36 +161,44 @@ export class GameEngine {
       };
     }
 
+    let needs: Needs;
     if (pet.isSleeping) {
       // Sleeping: energy recovers, other needs decay slower
       const energyGain = 20 * hours;
-      return {
-        ...pet,
-        needs: {
-          ...pet.needs,
-          energy: clamp(pet.needs.energy + energyGain),
-          hunger: clamp(pet.needs.hunger - NEED_DECAY_PER_HOUR.hunger! * hours * 0.4),
-          happiness: clamp(pet.needs.happiness - NEED_DECAY_PER_HOUR.happiness! * hours * 0.3),
-          cleanliness: clamp(
-            pet.needs.cleanliness - NEED_DECAY_PER_HOUR.cleanliness! * hours * 0.2,
-          ),
-        },
+      needs = {
+        ...pet.needs,
+        energy: clamp(pet.needs.energy + energyGain),
+        hunger: clamp(pet.needs.hunger - NEED_DECAY_PER_HOUR.hunger! * hours * 0.4),
+        happiness: clamp(pet.needs.happiness - NEED_DECAY_PER_HOUR.happiness! * hours * 0.3),
+        cleanliness: clamp(
+          pet.needs.cleanliness - NEED_DECAY_PER_HOUR.cleanliness! * hours * 0.2,
+        ),
       };
+    } else {
+      needs = { ...pet.needs };
+      (Object.keys(NEED_DECAY_PER_HOUR) as NeedKey[]).forEach((key) => {
+        if (key === 'health') return;
+        needs[key] = clamp(needs[key] - NEED_DECAY_PER_HOUR[key]! * hours);
+      });
+
+      // Health suffers when other needs are critically low
+      let healthHit = 0;
+      if (needs.hunger < 20) healthHit += 4 * hours;
+      if (needs.happiness < 20) healthHit += 3 * hours;
+      if (needs.cleanliness < 15) healthHit += 3 * hours;
+      if (needs.energy < 10) healthHit += 2 * hours;
+      needs.health = clamp(needs.health - healthHit);
     }
 
-    const needs = { ...pet.needs };
-    (Object.keys(NEED_DECAY_PER_HOUR) as NeedKey[]).forEach((key) => {
-      if (key === 'health') return;
-      needs[key] = clamp(needs[key] - NEED_DECAY_PER_HOUR[key]! * hours);
-    });
-
-    // Health suffers when other needs are critically low
-    let healthHit = 0;
-    if (needs.hunger < 20) healthHit += 4 * hours;
-    if (needs.happiness < 20) healthHit += 3 * hours;
-    if (needs.cleanliness < 15) healthHit += 3 * hours;
-    if (needs.energy < 10) healthHit += 2 * hours;
-    needs.health = clamp(needs.health - healthHit);
+    // Floor messes make everyone miserable until scooped
+    if (this.state.messes.length > 0) {
+      const messPenalty =
+        MESS_HAPPINESS_DRAIN_PER_HOUR * hours * Math.min(3, this.state.messes.length);
+      needs = {
+        ...needs,
+        happiness: clamp(needs.happiness - messPenalty),
+      };
+    }
 
     return { ...pet, needs };
   }
@@ -182,6 +209,7 @@ export class GameEngine {
     // Apply micro-decay for live play (at least every ~1s when tab open)
     if (dtHours > 0.0002) {
       this.state.pets = this.state.pets.map((pet) => this.decayPet(pet, dtHours, now));
+      this.maybeSpawnMesses(now);
       this.state.lastTick = now;
       this.autoHatchReadyEggs();
       this.checkAchievements(true);
@@ -190,6 +218,73 @@ export class GameEngine {
     } else {
       this.autoHatchReadyEggs();
     }
+  }
+
+  /** Dirty pets who miss a bath long enough leave a mess on the floor. */
+  private maybeSpawnMesses(now: number, toast = true): void {
+    if (this.state.messes.length >= 8) return;
+    for (const pet of this.state.pets) {
+      if (pet.isSleeping) continue;
+      if (pet.needs.cleanliness >= POOP_THRESHOLD) continue;
+      if (now - (pet.lastPoopAt || 0) < POOP_COOLDOWN_MS) continue;
+      // Chance scales with how filthy they are
+      const filth = (POOP_THRESHOLD - pet.needs.cleanliness) / POOP_THRESHOLD;
+      if (Math.random() > 0.08 + filth * 0.35) continue;
+
+      const mess: FloorMess = {
+        id: crypto.randomUUID(),
+        petId: pet.id,
+        x: 12 + Math.random() * 76,
+        y: 18 + Math.random() * 64,
+        createdAt: now,
+      };
+      this.state.messes.push(mess);
+      pet.lastPoopAt = now;
+      pet.needs = {
+        ...pet.needs,
+        cleanliness: clamp(pet.needs.cleanliness - 6),
+        happiness: clamp(pet.needs.happiness - 10),
+      };
+      if (toast) this.pushToast(`${pet.name} left a mess on the floor!`, 'warn');
+      if (this.state.messes.length >= 8) break;
+    }
+  }
+
+  hasScooper(): boolean {
+    return this.inventoryQty(SCOOPER_ID) > 0;
+  }
+
+  scoopMess(messId: string): boolean {
+    const mess = this.state.messes.find((m) => m.id === messId);
+    if (!mess) return false;
+    if (!this.hasScooper()) {
+      this.pushToast('You need a Poop Scooper from the shop!', 'warn');
+      return false;
+    }
+    this.mutate(
+      () => {
+        this.state.messes = this.state.messes.filter((m) => m.id !== messId);
+        // Slight relief after cleaning
+        this.state.pets = this.state.pets.map((p) => ({
+          ...p,
+          needs: {
+            ...p.needs,
+            happiness: clamp(p.needs.happiness + 4),
+          },
+        }));
+      },
+      'Scooped it up! Floor looks better.',
+      'success',
+    );
+    return true;
+  }
+
+  isPetDirty(pet: Pet): boolean {
+    return pet.needs.cleanliness < DIRTY_THRESHOLD;
+  }
+
+  isPetHungry(pet: Pet): boolean {
+    return pet.needs.hunger < HUNGER_THOUGHT_THRESHOLD;
   }
 
   private autoHatchReadyEggs(): void {
@@ -235,18 +330,21 @@ export class GameEngine {
         const species = pick(def.species) as SpeciesId;
         const variant = species === 'drago' ? pickDragonVariant(egg.type) : undefined;
         const usedNames = this.state.pets.map((p) => p.name);
+        const born = Date.now();
         const pet: Pet = {
           id: crypto.randomUUID(),
           name: randomName(usedNames),
           species,
           variant,
           stage: 'baby',
-          bornAt: Date.now(),
+          bornAt: born,
           carePoints: 0,
           needs: defaultNeeds(),
           isSleeping: false,
           sleepUntil: null,
-          lastFedAt: Date.now(),
+          lastFedAt: born,
+          lastBathedAt: born,
+          lastPoopAt: 0,
           eggType: egg.type,
         };
         this.state.eggs.splice(idx, 1);
@@ -373,8 +471,10 @@ export class GameEngine {
     return true;
   }
 
-  bathe(): boolean {
-    const pet = this.getActivePet();
+  bathe(petId?: string): boolean {
+    const pet = petId
+      ? this.state.pets.find((p) => p.id === petId) ?? null
+      : this.getActivePet();
     if (!pet) return false;
     if (pet.isSleeping) {
       this.pushToast(`${pet.name} is sleeping…`, 'warn');
@@ -385,7 +485,10 @@ export class GameEngine {
         this.state.stats.bathsGiven += 1;
         this.updatePet(pet.id, (p) =>
           this.addCarePoints(
-            this.applyNeeds(p, { cleanliness: 45, happiness: 8, energy: -5 }),
+            {
+              ...this.applyNeeds(p, { cleanliness: 45, happiness: 8, energy: -5 }),
+              lastBathedAt: Date.now(),
+            },
             3,
           ),
         );
@@ -470,6 +573,11 @@ export class GameEngine {
         'success',
       );
       return true;
+    }
+
+    if (def.category === 'tool' && !def.stackable && this.inventoryQty(def.id) > 0) {
+      this.pushToast('You already own that!', 'warn');
+      return false;
     }
 
     this.mutate(

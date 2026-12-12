@@ -23,6 +23,16 @@ export interface Needs {
   health: number;
 }
 
+export interface FloorMess {
+  id: string;
+  petId: string;
+  /** Percent across the living-room floor (0–100). */
+  x: number;
+  /** Percent down the floor area (0–100). */
+  y: number;
+  createdAt: number;
+}
+
 export interface Pet {
   id: string;
   name: string;
@@ -36,6 +46,8 @@ export interface Pet {
   isSleeping: boolean;
   sleepUntil: number | null;
   lastFedAt: number;
+  lastBathedAt: number;
+  lastPoopAt: number;
   eggType: EggTypeId;
 }
 
@@ -73,6 +85,8 @@ export interface GameState {
   coins: number;
   pets: Pet[];
   eggs: Egg[];
+  /** Poops left on the living-room floor. */
+  messes: FloorMess[];
   activePetId: string | null;
   inventory: InventoryItem[];
   ownedDecor: string[];
@@ -109,7 +123,7 @@ export interface EggDef {
 export interface ShopItem {
   id: string;
   name: string;
-  category: 'food' | 'toy' | 'decor' | 'egg' | 'medicine';
+  category: 'food' | 'toy' | 'decor' | 'egg' | 'medicine' | 'tool';
   price: number;
   description: string;
   icon: string;

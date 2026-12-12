@@ -1152,6 +1152,462 @@ p {
   min-width: 140px;
 }
 
+/* —— Living room home —— */
+.panel.home.living {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  height: 100%;
+  padding: 0.35rem 0.55rem 0.5rem;
+  overflow: hidden;
+}
+
+.mess-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  background: rgba(255, 243, 224, 0.95);
+  border: 1px solid rgba(232, 93, 72, 0.35);
+  color: var(--coral-deep);
+  font-weight: 800;
+  font-size: 0.78rem;
+  border-radius: 14px;
+  padding: 0.4rem 0.65rem;
+  z-index: 3;
+}
+
+.mess-banner.hidden {
+  display: none;
+}
+
+.btn.tiny {
+  padding: 0.25rem 0.55rem;
+  font-size: 0.72rem;
+  border-radius: 999px;
+}
+
+.living-room {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 220px;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(42, 36, 32, 0.08), 0 10px 28px rgba(42, 36, 32, 0.1);
+  display: grid;
+  grid-template-rows: 38% 62%;
+}
+
+.living-wall {
+  position: relative;
+  background:
+    linear-gradient(180deg, #f3e6d4 0%, #e8d5bc 100%);
+  border-bottom: 3px solid rgba(120, 90, 60, 0.18);
+}
+
+.living-window {
+  position: absolute;
+  top: 14%;
+  left: 12%;
+  width: 28%;
+  height: 58%;
+  border-radius: 10px;
+  background:
+    linear-gradient(160deg, #9ad7f0 0%, #c9ebf8 45%, #fff6d6 100%);
+  box-shadow:
+    inset 0 0 0 3px #c4a484,
+    0 4px 10px rgba(42, 36, 32, 0.12);
+}
+
+.living-window::before,
+.living-window::after {
+  content: '';
+  position: absolute;
+  background: rgba(196, 164, 132, 0.85);
+}
+
+.living-window::before {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  transform: translateX(-50%);
+}
+
+.living-window::after {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 3px;
+  transform: translateY(-50%);
+}
+
+.living-shelf {
+  position: absolute;
+  right: 10%;
+  top: 28%;
+  width: 22%;
+  height: 8px;
+  border-radius: 4px;
+  background: #c4a484;
+  box-shadow: 0 6px 0 rgba(120, 90, 60, 0.15);
+}
+
+.living-shelf::before,
+.living-shelf::after {
+  content: '';
+  position: absolute;
+  bottom: 10px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+
+.living-shelf::before {
+  left: 18%;
+  background: #ff8fab;
+}
+
+.living-shelf::after {
+  right: 22%;
+  background: #7ec8e3;
+}
+
+.living-plant {
+  position: absolute;
+  right: 8%;
+  bottom: 6%;
+  width: 18px;
+  height: 28px;
+  background: #5fbf8a;
+  border-radius: 40% 40% 20% 20%;
+  box-shadow: 10px 4px 0 #4a9a4e, -8px 6px 0 #69db7c;
+}
+
+.living-plant::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 10px;
+  border-radius: 4px;
+  background: #c4785a;
+}
+
+.living-floor {
+  position: relative;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      #d7b899 0 28px,
+      #cfae8f 28px 56px
+    );
+  overflow: visible;
+}
+
+.living-rug {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: 28%;
+  bottom: 12%;
+  border-radius: 40% / 28%;
+  background:
+    radial-gradient(ellipse at center, #f7c59f 0%, #ef9a7a 70%, transparent 71%);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.living-couch {
+  position: absolute;
+  left: 6%;
+  bottom: 8%;
+  width: 34%;
+  height: 28%;
+  border-radius: 14px 14px 8px 8px;
+  background: linear-gradient(180deg, #7eb8c9, #5a97a8);
+  box-shadow: 0 6px 0 #457888;
+  pointer-events: none;
+  opacity: 0.92;
+}
+
+.living-couch::before {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: -18%;
+  height: 40%;
+  border-radius: 12px 12px 4px 4px;
+  background: #8fc5d4;
+}
+
+.room-pet {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0;
+  width: auto;
+  will-change: left, top, transform;
+}
+
+.room-pet.selected {
+  z-index: 4;
+}
+
+.room-pet.selected .room-pet-name {
+  background: rgba(95, 191, 179, 0.95);
+  color: #fff;
+}
+
+.room-pet-art {
+  position: relative;
+  display: block;
+  filter: drop-shadow(0 6px 8px rgba(42, 36, 32, 0.18));
+  line-height: 0;
+}
+
+.room-pet-art svg {
+  display: block;
+}
+
+.room-pet-name {
+  font-size: 0.62rem;
+  font-weight: 800;
+  background: rgba(255, 250, 245, 0.88);
+  border-radius: 999px;
+  padding: 0.1rem 0.4rem;
+}
+
+.room-pet.is-sleeping .room-pet-art {
+  filter: grayscale(0.2) drop-shadow(0 6px 8px rgba(42, 36, 32, 0.12));
+  opacity: 0.9;
+}
+
+.thought-bubble {
+  position: absolute;
+  top: -8px;
+  left: 58%;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid rgba(42, 36, 32, 0.12);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 10px rgba(42, 36, 32, 0.12);
+  animation: bubblePop 1.8s ease-in-out infinite;
+  transform: scaleX(1);
+}
+
+.thought-bubble::before,
+.thought-bubble::after {
+  content: '';
+  position: absolute;
+  background: #fff;
+  border: 2px solid rgba(42, 36, 32, 0.12);
+  border-radius: 50%;
+}
+
+.thought-bubble::before {
+  width: 10px;
+  height: 10px;
+  left: -2px;
+  bottom: -6px;
+}
+
+.thought-bubble::after {
+  width: 6px;
+  height: 6px;
+  left: -8px;
+  bottom: -12px;
+}
+
+.thought-food {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+@keyframes bubblePop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-3px) scale(1.06);
+  }
+}
+
+.dirt-overlay {
+  position: absolute;
+  inset: 8% 10% 5%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.dirt-overlay .leaf {
+  position: absolute;
+  font-size: 0.85rem;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.2));
+}
+
+.dirt-overlay .l1 {
+  top: 18%;
+  left: 12%;
+  transform: rotate(-25deg);
+}
+
+.dirt-overlay .l2 {
+  top: 42%;
+  right: 10%;
+  transform: rotate(30deg);
+  font-size: 0.75rem;
+}
+
+.dirt-overlay .stick {
+  position: absolute;
+  height: 3px;
+  width: 16px;
+  border-radius: 2px;
+  background: #8d6e4c;
+}
+
+.dirt-overlay .s1 {
+  top: 58%;
+  left: 28%;
+  transform: rotate(35deg);
+}
+
+.dirt-overlay .s2 {
+  top: 30%;
+  right: 24%;
+  width: 12px;
+  transform: rotate(-40deg);
+  background: #6d4c33;
+}
+
+.dirt-overlay .stink {
+  position: absolute;
+  width: 10px;
+  height: 16px;
+  border: 2px solid rgba(120, 160, 80, 0.55);
+  border-radius: 50%;
+  border-color: transparent transparent transparent rgba(120, 160, 80, 0.55);
+  animation: stinkRise 1.4s ease-in-out infinite;
+  opacity: 0.85;
+}
+
+.dirt-overlay .sk1 {
+  top: -2%;
+  left: 30%;
+  animation-delay: 0s;
+}
+
+.dirt-overlay .sk2 {
+  top: -6%;
+  left: 48%;
+  animation-delay: 0.25s;
+}
+
+.dirt-overlay .sk3 {
+  top: -2%;
+  left: 64%;
+  animation-delay: 0.5s;
+}
+
+@keyframes stinkRise {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+    opacity: 0.3;
+  }
+  50% {
+    transform: translateY(-8px) scaleY(1.15);
+    opacity: 0.9;
+  }
+}
+
+.floor-mess {
+  position: absolute;
+  z-index: 3;
+  width: 36px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+  padding: 0;
+}
+
+.mess-pile {
+  display: block;
+  width: 28px;
+  height: 18px;
+  margin: 0 auto;
+  border-radius: 50% 50% 40% 40%;
+  background:
+    radial-gradient(circle at 30% 40%, #8b5a2b, #5c3a1a 70%);
+  box-shadow:
+    8px 2px 0 #6b4220,
+    -6px 3px 0 #4a2c12,
+    0 4px 6px rgba(42, 36, 32, 0.25);
+  animation: messWobble 2.4s ease-in-out infinite;
+}
+
+.floor-mess:hover .mess-pile,
+.floor-mess:focus-visible .mess-pile {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+
+@keyframes messWobble {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05) rotate(-2deg);
+  }
+}
+
+.home-dock-host {
+  flex: 0 0 auto;
+  max-height: 46%;
+  overflow: auto;
+}
+
+.home-dock {
+  background: var(--paper-2);
+  backdrop-filter: blur(10px);
+  border-radius: 18px;
+  padding: 0.55rem 0.7rem 0.65rem;
+  box-shadow: 0 8px 24px rgba(42, 36, 32, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.home-dock .pet-name {
+  font-size: 1.25rem;
+}
+
+.home-dock .needs-panel.compact {
+  gap: 0.2rem;
+  padding: 0.35rem 0.5rem;
+}
+
+.home-dock .needs-panel.compact .need-row {
+  gap: 0.3rem;
+}
+
+.home-dock .quick-actions {
+  margin-top: 0.1rem;
+}
+
 @media (min-width: 720px) {
   body {
     display: grid;

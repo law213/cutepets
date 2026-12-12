@@ -19,6 +19,28 @@ export const NEED_DECAY_PER_HOUR: Record<string, number> = {
   health: 0,
 };
 
+/** Below this, pets look stinky with leaves & sticks. */
+export const DIRTY_THRESHOLD = 40;
+/** Below this long enough, pets leave a mess on the floor. */
+export const POOP_THRESHOLD = 22;
+/** Below this, a food thought-bubble appears. */
+export const HUNGER_THOUGHT_THRESHOLD = 40;
+/** Minimum time between messes from the same pet. */
+export const POOP_COOLDOWN_MS = 75_000;
+/** Extra happiness drain per hour while floor messes remain. */
+export const MESS_HAPPINESS_DRAIN_PER_HOUR = 22;
+
+export const HUNGER_THOUGHTS: Record<string, string> = {
+  bunbun: '🥕',
+  puppup: '🦴',
+  kitkit: '🐟',
+  chirpy: '🌾',
+  drago: '🍖',
+  fluffo: '🍃',
+};
+
+export const SCOOPER_ID = 'tool_scooper';
+
 export const STAGE_THRESHOLDS = {
   child: 40,
   adult: 120,
@@ -389,6 +411,15 @@ export const SHOP_ITEMS: ShopItem[] = [
     effect: { health: 70, energy: 10 },
     stackable: true,
   },
+  {
+    id: 'tool_scooper',
+    name: 'Poop Scooper',
+    category: 'tool',
+    price: 55,
+    description: 'Required to scoop living-room messes',
+    icon: '🧹',
+    stackable: false,
+  },
   ...Object.values(ROOMS)
     .filter((r) => r.price > 0)
     .map(
@@ -623,6 +654,7 @@ export function createInitialState(): GameState {
       },
     ],
     activePetId: null,
+    messes: [],
     inventory: [
       { id: 'food_kibble', qty: 3 },
       { id: 'food_berries', qty: 1 },
