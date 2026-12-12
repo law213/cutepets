@@ -2500,8 +2500,9 @@ p {
 .toilet-bather {
   position: absolute;
   left: 50%;
-  top: 26%;
-  transform: translateX(-50%) scale(0.92);
+  /* Sit on the bowl/seat, not the tank */
+  top: 40%;
+  transform: translateX(-50%) scale(0.85);
   z-index: 6;
   line-height: 0;
   filter: drop-shadow(0 4px 6px rgba(42, 36, 32, 0.18));
@@ -2515,11 +2516,11 @@ p {
 
 @keyframes toilet-hop-in {
   from {
-    transform: translateX(-50%) scale(0.92) translateY(-14px);
+    transform: translateX(-50%) scale(0.85) translateY(-14px);
     opacity: 0.35;
   }
   to {
-    transform: translateX(-50%) scale(0.92) translateY(0);
+    transform: translateX(-50%) scale(0.85) translateY(0);
     opacity: 1;
   }
 }
