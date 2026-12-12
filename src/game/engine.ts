@@ -1,7 +1,12 @@
 import {
   ACHIEVEMENTS,
+  CAVITY_THRESHOLD,
+  DENTIST_COST,
+  DOCTOR_COST,
   EGGS,
   DIRTY_THRESHOLD,
+  HANDS_DIRTY_DOCTOR_MS,
+  HANDS_DIRTY_SICK_MS,
   HUNGER_THOUGHT_THRESHOLD,
   MESS_HAPPINESS_DRAIN_PER_HOUR,
   NEED_DECAY_PER_HOUR,
@@ -13,6 +18,7 @@ import {
   SCOOPER_ID,
   SHOP_ITEMS,
   STAGE_THRESHOLDS,
+  TEETH_DECAY_PER_HOUR,
   dayKey,
   petBreedLabel,
   pickDragonVariant,
@@ -133,7 +139,7 @@ export class GameEngine {
 
   getMood(pet: Pet): Mood {
     if (pet.isSleeping) return 'sleeping';
-    if (pet.needs.health < 35) return 'sick';
+    if (pet.needsDoctor || pet.needsDentist || pet.needs.health < 35) return 'sick';
     // Low energy → sleepy eyes & Z's (before they nap)
     if (pet.needs.energy < 38) return 'tired';
     // Bored / low joy → sad
@@ -228,7 +234,62 @@ export class GameEngine {
       };
     }
 
-    return { ...pet, needs };
+    let handsDirty = pet.handsDirty;
+    let handsDirtySince = pet.handsDirtySince;
+    let teethClean = clamp(pet.teethClean - TEETH_DECAY_PER_HOUR * hours);
+    let hasCavities = pet.hasCavities;
+    let needsDoctor = pet.needsDoctor;
+    let needsDentist = pet.needsDentist;
+
+    // Unwashed hands after toilet → germs → doctor
+    if (handsDirty && handsDirtySince != null) {
+      const dirtyFor = now - handsDirtySince;
+      if (dirtyFor >= HANDS_DIRTY_SICK_MS) {
+        needs = {
+          ...needs,
+          health: clamp(needs.health - 28 * hours - 0.35),
+          happiness: clamp(needs.happiness - 8 * hours),
+        };
+      }
+      if (!needsDoctor && (dirtyFor >= HANDS_DIRTY_DOCTOR_MS || needs.health < 40)) {
+        needsDoctor = true;
+        needs = {
+          ...needs,
+          health: clamp(Math.min(needs.health, 32)),
+          happiness: clamp(needs.happiness - 10),
+        };
+      }
+    }
+
+    // Skipping tooth brushing → cavities → dentist
+    if (!hasCavities && teethClean < CAVITY_THRESHOLD) {
+      hasCavities = true;
+    }
+    if (hasCavities) {
+      needs = {
+        ...needs,
+        health: clamp(needs.health - 10 * hours),
+        happiness: clamp(needs.happiness - 4 * hours),
+      };
+      if (!needsDentist && (teethClean < 12 || needs.health < 38)) {
+        needsDentist = true;
+        needs = {
+          ...needs,
+          health: clamp(Math.min(needs.health, 30)),
+        };
+      }
+    }
+
+    return {
+      ...pet,
+      needs,
+      handsDirty,
+      handsDirtySince,
+      teethClean,
+      hasCavities,
+      needsDoctor,
+      needsDentist,
+    };
   }
 
   tick(): void {
@@ -236,7 +297,26 @@ export class GameEngine {
     const dtHours = Math.max(0, (now - this.state.lastTick) / 3_600_000);
     // Apply micro-decay for live play (at least every ~1s when tab open)
     if (dtHours > 0.0002) {
+      const prev = this.state.pets.map((p) => ({
+        id: p.id,
+        needsDoctor: p.needsDoctor,
+        needsDentist: p.needsDentist,
+        hasCavities: p.hasCavities,
+      }));
       this.state.pets = this.state.pets.map((pet) => this.decayPet(pet, dtHours, now));
+      for (const pet of this.state.pets) {
+        const was = prev.find((p) => p.id === pet.id);
+        if (!was) continue;
+        if (!was.hasCavities && pet.hasCavities) {
+          this.pushToast(`${pet.name} has cavities — brush or see a dentist!`, 'warn');
+        }
+        if (!was.needsDoctor && pet.needsDoctor) {
+          this.pushToast(`${pet.name} got really sick — take them to the doctor!`, 'warn');
+        }
+        if (!was.needsDentist && pet.needsDentist) {
+          this.pushToast(`${pet.name} needs the dentist now!`, 'warn');
+        }
+      }
       this.maybeSpawnMesses(now);
       this.applySadCoinDrain(dtHours, now);
       this.state.lastTick = now;
@@ -402,6 +482,12 @@ export class GameEngine {
           lastFedAt: born,
           lastBathedAt: born,
           lastPoopAt: 0,
+          handsDirty: false,
+          handsDirtySince: null,
+          teethClean: 92,
+          hasCavities: false,
+          needsDoctor: false,
+          needsDentist: false,
           eggType: egg.type,
         };
         this.state.eggs.splice(idx, 1);
@@ -551,6 +637,163 @@ export class GameEngine {
         );
       },
       `${pet.name} is squeaky clean!`,
+      'success',
+    );
+    return true;
+  }
+
+  /** Pet uses the bathroom toilet — hands get dirty afterward. */
+  useToilet(petId?: string): boolean {
+    const pet = petId
+      ? this.state.pets.find((p) => p.id === petId) ?? null
+      : this.getActivePet();
+    if (!pet) return false;
+    if (pet.isSleeping) {
+      this.pushToast(`${pet.name} is sleeping…`, 'warn');
+      return false;
+    }
+    this.mutate(
+      () => {
+        this.updatePet(pet.id, (p) =>
+          this.addCarePoints(
+            {
+              ...this.applyNeeds(p, { happiness: 6, cleanliness: -4 }),
+              handsDirty: true,
+              handsDirtySince: Date.now(),
+            },
+            1,
+          ),
+        );
+      },
+      `${pet.name} used the toilet — wash those paws!`,
+      'warn',
+    );
+    return true;
+  }
+
+  washHands(petId?: string): boolean {
+    const pet = petId
+      ? this.state.pets.find((p) => p.id === petId) ?? null
+      : this.getActivePet();
+    if (!pet) return false;
+    if (pet.isSleeping) {
+      this.pushToast(`${pet.name} is sleeping…`, 'warn');
+      return false;
+    }
+    this.mutate(
+      () => {
+        this.updatePet(pet.id, (p) =>
+          this.addCarePoints(
+            {
+              ...this.applyNeeds(p, { cleanliness: 12, happiness: 5, health: 4 }),
+              handsDirty: false,
+              handsDirtySince: null,
+            },
+            2,
+          ),
+        );
+      },
+      `${pet.name}'s paws are squeaky clean!`,
+      'success',
+    );
+    return true;
+  }
+
+  brushTeeth(petId?: string): boolean {
+    const pet = petId
+      ? this.state.pets.find((p) => p.id === petId) ?? null
+      : this.getActivePet();
+    if (!pet) return false;
+    if (pet.isSleeping) {
+      this.pushToast(`${pet.name} is sleeping…`, 'warn');
+      return false;
+    }
+    this.mutate(
+      () => {
+        this.updatePet(pet.id, (p) =>
+          this.addCarePoints(
+            {
+              ...this.applyNeeds(p, {
+                happiness: 6,
+                health: p.hasCavities ? 2 : 5,
+              }),
+              teethClean: 100,
+              // Cavities stay until the dentist fixes them
+            },
+            2,
+          ),
+        );
+      },
+      `${pet.name}'s smile sparkles!`,
+      'success',
+    );
+    return true;
+  }
+
+  visitDoctor(petId?: string): boolean {
+    const pet = petId
+      ? this.state.pets.find((p) => p.id === petId) ?? null
+      : this.getActivePet();
+    if (!pet) return false;
+    if (!pet.needsDoctor && pet.needs.health >= 50 && !pet.handsDirty) {
+      this.pushToast(`${pet.name} feels fine — no doctor needed.`, 'info');
+      return false;
+    }
+    if (this.state.coins < DOCTOR_COST) {
+      this.pushToast(`Need ${DOCTOR_COST}💰 for the doctor.`, 'warn');
+      return false;
+    }
+    this.mutate(
+      () => {
+        this.state.coins -= DOCTOR_COST;
+        this.state.stats.medicineUsed += 1;
+        this.updatePet(pet.id, (p) =>
+          this.addCarePoints(
+            {
+              ...this.applyNeeds(p, { health: 55, happiness: 12 }),
+              needsDoctor: false,
+              handsDirty: false,
+              handsDirtySince: null,
+            },
+            3,
+          ),
+        );
+      },
+      `Doctor visit — ${pet.name} is feeling better!`,
+      'success',
+    );
+    return true;
+  }
+
+  visitDentist(petId?: string): boolean {
+    const pet = petId
+      ? this.state.pets.find((p) => p.id === petId) ?? null
+      : this.getActivePet();
+    if (!pet) return false;
+    if (!pet.needsDentist && !pet.hasCavities) {
+      this.pushToast(`${pet.name}'s teeth look fine.`, 'info');
+      return false;
+    }
+    if (this.state.coins < DENTIST_COST) {
+      this.pushToast(`Need ${DENTIST_COST}💰 for the dentist.`, 'warn');
+      return false;
+    }
+    this.mutate(
+      () => {
+        this.state.coins -= DENTIST_COST;
+        this.updatePet(pet.id, (p) =>
+          this.addCarePoints(
+            {
+              ...this.applyNeeds(p, { health: 50, happiness: 14 }),
+              needsDentist: false,
+              hasCavities: false,
+              teethClean: 100,
+            },
+            3,
+          ),
+        );
+      },
+      `Dentist visit — ${pet.name}'s teeth are fixed!`,
       'success',
     );
     return true;

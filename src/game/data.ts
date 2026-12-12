@@ -45,6 +45,19 @@ export const SCOOPER_ID = 'tool_scooper';
 /** Coins lost per hour for each sad pet. */
 export const SAD_COIN_DRAIN_PER_HOUR = 14;
 
+/** Unwashed hands start making pets sick after this long. */
+export const HANDS_DIRTY_SICK_MS = 45_000;
+/** Unwashed hands escalate to needing a doctor after this long. */
+export const HANDS_DIRTY_DOCTOR_MS = 90_000;
+/** Teeth cleanliness drains this much per hour without brushing. */
+export const TEETH_DECAY_PER_HOUR = 18;
+/** Below this teethClean, cavities can form. */
+export const CAVITY_THRESHOLD = 28;
+/** Doctor visit coin cost. */
+export const DOCTOR_COST = 40;
+/** Dentist visit coin cost. */
+export const DENTIST_COST = 45;
+
 /** Daily login treasures — cycles with streak day. */
 export const DAILY_TREASURES: {
   id: string;
