@@ -62,6 +62,12 @@ export const HUNGER_THOUGHTS: Record<string, string> = {
 };
 
 export const SCOOPER_ID = 'tool_scooper';
+export const TOWEL_ID = 'tool_towel';
+/** Wait this long after a bath before a wet pet shakes water everywhere. */
+export const SHAKE_DRY_MS = 9_000;
+/** Happiness/health hit when someone slips on a puddle. */
+export const SLIP_HAPPINESS_HIT = 14;
+export const SLIP_HEALTH_HIT = 7;
 
 export const FURNITURE: Record<FurnitureTypeId, FurnitureDef> = {
   couch: {
@@ -810,6 +816,15 @@ export const SHOP_ITEMS: ShopItem[] = [
     price: 55,
     description: 'Required to scoop living-room messes',
     icon: '🧹',
+    stackable: false,
+  },
+  {
+    id: 'tool_towel',
+    name: 'Fluffy Towel',
+    category: 'tool',
+    price: 45,
+    description: 'Dry pets after a bath, or mop up splash puddles',
+    icon: '🧺',
     stackable: false,
   },
   ...Object.values(FURNITURE).map(

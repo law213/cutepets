@@ -17,9 +17,13 @@ import {
   ROOMS,
   SAD_COIN_DRAIN_PER_HOUR,
   SCOOPER_ID,
+  SHAKE_DRY_MS,
   SHOP_ITEMS,
+  SLIP_HAPPINESS_HIT,
+  SLIP_HEALTH_HIT,
   STAGE_THRESHOLDS,
   TEETH_DECAY_PER_HOUR,
+  TOWEL_ID,
   dayKey,
   petBreedLabel,
   pickPetVariant,
@@ -45,6 +49,7 @@ export {
   HUNGER_THOUGHT_THRESHOLD,
   POOP_THRESHOLD,
   SCOOPER_ID,
+  TOWEL_ID,
 };
 
 export type Toast = { id: string; message: string; kind?: 'info' | 'success' | 'warn' };
@@ -80,6 +85,7 @@ export class GameEngine {
   private saveTimer: number | null = null;
   private sadCoinAcc = 0;
   private lastSadToastAt = 0;
+  private lastSlipAt = 0;
   private lastToastKey = '';
   private lastToastAt = 0;
   private sleepLockUntil = 0;
@@ -218,13 +224,24 @@ export class GameEngine {
       needs.health = clamp(needs.health - healthHit);
     }
 
-    // Floor messes make everyone miserable until scooped
+    // Floor messes make everyone miserable until scooped / mopped
     if (this.state.messes.length > 0) {
       const messPenalty =
         MESS_HAPPINESS_DRAIN_PER_HOUR * hours * Math.min(3, this.state.messes.length);
       needs = {
         ...needs,
         happiness: clamp(needs.happiness - messPenalty),
+      };
+    }
+
+    // Wet pets get chilly and a bit grumpy until towelled
+    let isWet = pet.isWet;
+    let wetSince = pet.wetSince;
+    if (isWet) {
+      needs = {
+        ...needs,
+        happiness: clamp(needs.happiness - 6 * hours),
+        energy: clamp(needs.energy - 4 * hours),
       };
     }
 
@@ -291,6 +308,8 @@ export class GameEngine {
       hasCavities,
       needsDoctor,
       needsDentist,
+      isWet,
+      wetSince,
     };
   }
 
@@ -320,6 +339,8 @@ export class GameEngine {
         }
       }
       this.maybeSpawnMesses(now);
+      this.maybeShakeWetPets(now);
+      this.maybeSlipOnPuddles(now);
       this.applySadCoinDrain(dtHours, now);
       this.state.lastTick = now;
       this.autoHatchReadyEggs();
@@ -376,6 +397,7 @@ export class GameEngine {
         x: 12 + Math.random() * 76,
         y: 18 + Math.random() * 64,
         createdAt: now,
+        kind: 'poop',
       };
       this.state.messes.push(mess);
       pet.lastPoopAt = now;
@@ -393,9 +415,24 @@ export class GameEngine {
     return this.inventoryQty(SCOOPER_ID) > 0;
   }
 
+  hasTowel(): boolean {
+    return this.inventoryQty(TOWEL_ID) > 0;
+  }
+
+  waterMesses(): FloorMess[] {
+    return this.state.messes.filter((m) => (m.kind ?? 'poop') === 'water');
+  }
+
+  poopMesses(): FloorMess[] {
+    return this.state.messes.filter((m) => (m.kind ?? 'poop') === 'poop');
+  }
+
   scoopMess(messId: string): boolean {
     const mess = this.state.messes.find((m) => m.id === messId);
     if (!mess) return false;
+    if ((mess.kind ?? 'poop') === 'water') {
+      return this.wipePuddle(messId);
+    }
     if (!this.hasScooper()) {
       this.pushToast('You need a Poop Scooper from the shop!', 'warn');
       return false;
@@ -416,6 +453,121 @@ export class GameEngine {
       'success',
     );
     return true;
+  }
+
+  wipePuddle(messId: string): boolean {
+    const mess = this.state.messes.find((m) => m.id === messId);
+    if (!mess || (mess.kind ?? 'poop') !== 'water') return false;
+    if (!this.hasTowel()) {
+      this.pushToast('Grab a Fluffy Towel from the shop to mop puddles!', 'warn');
+      return false;
+    }
+    this.mutate(
+      () => {
+        this.state.messes = this.state.messes.filter((m) => m.id !== messId);
+        this.state.pets = this.state.pets.map((p) => ({
+          ...p,
+          needs: {
+            ...p.needs,
+            happiness: clamp(p.needs.happiness + 3),
+          },
+        }));
+      },
+      'Puddle mopped — much safer!',
+      'success',
+    );
+    return true;
+  }
+
+  /** Dry a wet pet with a towel after a bath. */
+  dryWithTowel(petId?: string): boolean {
+    const pet = petId
+      ? this.state.pets.find((p) => p.id === petId) ?? null
+      : this.getActivePet();
+    if (!pet) return false;
+    if (!pet.isWet) {
+      this.pushToast(`${pet.name} is already dry.`, 'info');
+      return false;
+    }
+    if (!this.hasTowel()) {
+      this.pushToast('You need a Fluffy Towel from the shop!', 'warn');
+      return false;
+    }
+    this.mutate(
+      () => {
+        this.updatePet(pet.id, (p) =>
+          this.addCarePoints(
+            {
+              ...this.applyNeeds(p, { happiness: 10, energy: 4 }),
+              isWet: false,
+              wetSince: null,
+            },
+            2,
+          ),
+        );
+      },
+      `${pet.name} is warm and fluffy again!`,
+      'success',
+    );
+    return true;
+  }
+
+  /** Wet pets without a towel eventually shake — water everywhere. */
+  private maybeShakeWetPets(now: number): void {
+    for (const pet of this.state.pets) {
+      if (!pet.isWet || pet.wetSince == null) continue;
+      if (now - pet.wetSince < SHAKE_DRY_MS) continue;
+      this.spawnWaterPuddles(pet, now, 3 + Math.floor(Math.random() * 2));
+      pet.isWet = false;
+      pet.wetSince = null;
+      pet.needs = {
+        ...pet.needs,
+        cleanliness: clamp(pet.needs.cleanliness - 8),
+        happiness: clamp(pet.needs.happiness - 6),
+      };
+      this.pushToast(
+        `${pet.name} shook dry — water everywhere! Mop it up before someone slips!`,
+        'warn',
+      );
+    }
+  }
+
+  private spawnWaterPuddles(pet: Pet, now: number, count: number): void {
+    const room = 8 - this.state.messes.length;
+    const n = Math.max(0, Math.min(count, room));
+    for (let i = 0; i < n; i++) {
+      this.state.messes.push({
+        id: crypto.randomUUID(),
+        petId: pet.id,
+        x: 10 + Math.random() * 80,
+        y: 16 + Math.random() * 68,
+        createdAt: now,
+        kind: 'water',
+      });
+    }
+  }
+
+  /** Uncleared puddles are a slip hazard. */
+  private maybeSlipOnPuddles(now: number): void {
+    const puddles = this.waterMesses();
+    if (!puddles.length) return;
+    if (now - this.lastSlipAt < 14_000) return;
+    const chance = 0.18 + Math.min(3, puddles.length) * 0.12;
+    if (Math.random() > chance) return;
+    this.lastSlipAt = now;
+    const victim =
+      this.getActivePet() ??
+      this.state.pets.find((p) => !p.isSleeping) ??
+      this.state.pets[0];
+    if (!victim) return;
+    this.updatePet(victim.id, (p) => ({
+      ...this.applyNeeds(p, {
+        happiness: -SLIP_HAPPINESS_HIT,
+        health: -SLIP_HEALTH_HIT,
+        energy: -5,
+      }),
+    }));
+    this.pushToast(`Someone slipped on a puddle! Mop the floor!`, 'warn');
   }
 
   isPetDirty(pet: Pet): boolean {
@@ -490,6 +642,8 @@ export class GameEngine {
           hasCavities: false,
           needsDoctor: false,
           needsDentist: false,
+          isWet: false,
+          wetSince: null,
           eggType: egg.type,
         };
         this.state.eggs.splice(idx, 1);
@@ -625,6 +779,7 @@ export class GameEngine {
       this.pushToast(`${pet.name} is sleeping…`, 'warn');
       return false;
     }
+    const now = Date.now();
     this.mutate(
       () => {
         this.state.stats.bathsGiven += 1;
@@ -632,13 +787,17 @@ export class GameEngine {
           this.addCarePoints(
             {
               ...this.applyNeeds(p, { cleanliness: 45, happiness: 8, energy: -5 }),
-              lastBathedAt: Date.now(),
+              lastBathedAt: now,
+              isWet: true,
+              wetSince: now,
             },
             3,
           ),
         );
       },
-      `${pet.name} is squeaky clean!`,
+      this.hasTowel()
+        ? `${pet.name} splashed in the tub! Dry them with a towel.`
+        : `${pet.name} splashed in the tub! Get a towel — or they'll shake everywhere!`,
       'success',
     );
     return true;

@@ -14,6 +14,8 @@ function normalizePet(pet: Pet, fallbackTime: number): Pet {
     hasCavities: pet.hasCavities ?? false,
     needsDoctor: pet.needsDoctor ?? false,
     needsDentist: pet.needsDentist ?? false,
+    isWet: pet.isWet ?? false,
+    wetSince: pet.wetSince ?? null,
   };
 }
 
@@ -36,7 +38,12 @@ export function loadGame(): GameState {
         ? parsed.pets.map((p) => normalizePet(p, now))
         : [],
       eggs: Array.isArray(parsed.eggs) ? parsed.eggs : [],
-      messes: Array.isArray(parsed.messes) ? parsed.messes : [],
+      messes: Array.isArray(parsed.messes)
+        ? parsed.messes.map((m) => ({
+            ...m,
+            kind: m.kind === 'water' ? ('water' as const) : ('poop' as const),
+          }))
+        : [],
       ownedDecor: Array.isArray(parsed.ownedDecor) ? parsed.ownedDecor : ['meadow'],
       ownedFurniture: Array.isArray(parsed.ownedFurniture)
         ? (parsed.ownedFurniture as FurnitureTypeId[])

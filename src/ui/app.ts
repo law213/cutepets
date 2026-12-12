@@ -9,6 +9,7 @@ import {
   FURNITURE,
   HUNGER_THOUGHTS,
   ROOMS,
+  SHAKE_DRY_MS,
   SHOP_ITEMS,
   STAGE_THRESHOLDS,
   getPetCodex,
@@ -17,7 +18,7 @@ import {
   treasureForStreak,
 } from '../game/data';
 import type { GameEngine } from '../game/engine';
-import type { Egg, Mood, PanelId, Pet, PlacedFurniture, ShopItem } from '../game/types';
+import type { Egg, MessKind, Mood, PanelId, Pet, PlacedFurniture, ShopItem } from '../game/types';
 import { MINI_GAMES, mountMiniGame, type MiniGameId } from '../minigames/games';
 
 type WalkState = { x: number; y: number; vx: number; facing: 1 | -1; bob: number };
@@ -68,6 +69,9 @@ export class App {
   private pasteApplied = false;
   private decorateMode = false;
   private dragFurnId: string | null = null;
+  private splashUntil = 0;
+  private shakingPetId: string | null = null;
+  private lastWetSnapshot = new Map<string, boolean>();
 
   constructor(root: HTMLElement, game: GameEngine) {
     this.root = root;
@@ -93,6 +97,7 @@ export class App {
       if (this.panel === 'bathroom') {
         this.patchChrome();
         this.patchBathroomHud();
+        this.detectShakeFx();
         return;
       }
       // Pet Book (and other static scroll panels) — don't remount or scroll jumps to top
@@ -292,7 +297,8 @@ export class App {
         if (id) {
           sfx.click(this.sound());
           this.game.setActivePet(id);
-          this.panel = 'home';
+          if (this.panel !== 'bathroom') this.panel = 'home';
+          else this.render();
         }
         break;
       case 'use-item':
@@ -310,7 +316,27 @@ export class App {
         this.render();
         break;
       case 'tub-bath':
-        if (this.game.bathe(id)) sfx.clean(this.sound());
+        if (id && this.game.bathe(id)) {
+          sfx.clean(this.sound());
+          this.splashUntil = Date.now() + 1600;
+          this.lastWetSnapshot.set(id, true);
+          this.render();
+          window.setTimeout(() => {
+            if (Date.now() >= this.splashUntil) {
+              this.root.querySelector('.bath-prop.tub')?.classList.remove('splashing');
+            }
+          }, 1700);
+        }
+        break;
+      case 'dry-towel':
+        if (id && this.game.dryWithTowel(id)) {
+          sfx.clean(this.sound());
+          this.lastWetSnapshot.set(id, false);
+          this.render();
+        }
+        break;
+      case 'wipe':
+        if (id && this.game.wipePuddle(id)) sfx.scoop(this.sound());
         break;
       case 'toilet':
         if (this.game.useToilet(id)) sfx.click(this.sound());
@@ -559,11 +585,22 @@ export class App {
     });
   }
 
+  private walkContext(): { attr: 'data-room-pet' | 'data-bath-pet'; minX: number; maxX: number } | null {
+    if (this.panel === 'home' && this.root.querySelector('.living-room') && !this.decorateMode) {
+      return { attr: 'data-room-pet', minX: 8, maxX: 92 };
+    }
+    if (this.panel === 'bathroom' && this.bathOverlay === 'none' && this.root.querySelector('.bath-floor')) {
+      return { attr: 'data-bath-pet', minX: 18, maxX: 78 };
+    }
+    return null;
+  }
+
   private startWalking(): void {
     if (this.walkRaf) return;
     let last = performance.now();
     const step = (now: number) => {
-      if (this.panel !== 'home' || !this.root.querySelector('.living-room')) {
+      const ctx = this.walkContext();
+      if (!ctx) {
         this.walkRaf = 0;
         return;
       }
@@ -574,9 +611,9 @@ export class App {
       for (const pet of pets) {
         const w = this.petWalk.get(pet.id);
         if (!w) continue;
-        const el = this.root.querySelector(`[data-room-pet="${pet.id}"]`) as HTMLElement | null;
+        const el = this.root.querySelector(`[${ctx.attr}="${pet.id}"]`) as HTMLElement | null;
         if (!el) continue;
-        const art = el.querySelector('.room-pet-art') as HTMLElement | null;
+        const art = el.querySelector('.room-pet-art, .bath-pet-art') as HTMLElement | null;
         if (pet.isSleeping) {
           el.style.transform = 'translate(-50%, -100%)';
           if (art) art.style.transform = `scaleX(${w.facing})`;
@@ -584,14 +621,17 @@ export class App {
           continue;
         }
         el.classList.remove('is-sleeping');
+        el.classList.toggle('is-wet', pet.isWet);
+        if (this.shakingPetId === pet.id) el.classList.add('is-shaking');
+        else el.classList.remove('is-shaking');
         w.x += w.vx * dt * 18;
         w.bob += dt * 6;
-        if (w.x < 8) {
-          w.x = 8;
+        if (w.x < ctx.minX) {
+          w.x = ctx.minX;
           w.vx = Math.abs(w.vx);
           w.facing = 1;
-        } else if (w.x > 92) {
-          w.x = 92;
+        } else if (w.x > ctx.maxX) {
+          w.x = ctx.maxX;
           w.vx = -Math.abs(w.vx);
           w.facing = -1;
         }
@@ -609,6 +649,19 @@ export class App {
       this.walkRaf = window.requestAnimationFrame(step);
     };
     this.walkRaf = window.requestAnimationFrame(step);
+  }
+
+  private detectShakeFx(): void {
+    for (const pet of this.game.state.pets) {
+      const wasWet = this.lastWetSnapshot.get(pet.id) ?? false;
+      if (wasWet && !pet.isWet && this.game.waterMesses().some((m) => m.petId === pet.id)) {
+        this.shakingPetId = pet.id;
+        window.setTimeout(() => {
+          if (this.shakingPetId === pet.id) this.shakingPetId = null;
+        }, 1400);
+      }
+      this.lastWetSnapshot.set(pet.id, pet.isWet);
+    }
   }
 
   private roomPetMarkup(pet: Pet, activeId: string | null): string {
@@ -652,10 +705,55 @@ export class App {
       </button>`;
   }
 
-  private messMarkup(): string {
+  private messBannerHtml(): string {
+    const poop = this.game.poopMesses().length;
+    const water = this.game.waterMesses().length;
+    if (!poop && !water) return '';
+    const bits: string[] = [];
+    if (poop) {
+      bits.push(
+        this.game.hasScooper()
+          ? `💩 ${poop} mess${poop > 1 ? 'es' : ''} — tap to scoop`
+          : `💩 ${poop} mess${poop > 1 ? 'es' : ''} — buy a Poop Scooper!`,
+      );
+    }
+    if (water) {
+      bits.push(
+        this.game.hasTowel()
+          ? `💧 ${water} puddle${water > 1 ? 's' : ''} — mop with towel`
+          : `💧 ${water} puddle${water > 1 ? 's' : ''} — buy a Fluffy Towel!`,
+      );
+    }
+    const needShop =
+      (poop > 0 && !this.game.hasScooper()) || (water > 0 && !this.game.hasTowel());
+    return `<span>${bits.join(' · ')}</span>${
+      needShop
+        ? `<button class="btn tiny primary" data-action="nav" data-panel="shop">Shop</button>`
+        : ''
+    }`;
+  }
+
+  private messMarkup(filter?: MessKind): string {
     return this.game.state.messes
-      .map(
-        (m) => `
+      .filter((m) => {
+        const kind = m.kind ?? 'poop';
+        return filter ? kind === filter : true;
+      })
+      .map((m) => {
+        const kind = m.kind ?? 'poop';
+        if (kind === 'water') {
+          return `
+      <button
+        class="floor-mess water"
+        data-action="wipe"
+        data-id="${m.id}"
+        style="left:${m.x}%; top:${m.y}%"
+        title="${this.game.hasTowel() ? 'Mop puddle' : 'Need a Fluffy Towel!'}"
+      >
+        <span class="puddle" aria-hidden="true"></span>
+      </button>`;
+        }
+        return `
       <button
         class="floor-mess"
         data-action="scoop"
@@ -669,9 +767,31 @@ export class App {
           <span class="swirl-scoop s1"></span>
           <span class="swirl-peak"></span>
         </span>
-      </button>`,
-      )
+      </button>`;
+      })
       .join('');
+  }
+
+  private bathPetMarkup(pet: Pet, activeId: string | null): string {
+    const mood = this.game.getMood(pet) as Mood;
+    const walk = this.petWalk.get(pet.id) ?? { x: 50, y: 55, facing: 1 as const };
+    const size = pet.stage === 'baby' ? 78 : pet.stage === 'child' ? 96 : 112;
+    const wet = pet.isWet ? 'is-wet' : '';
+    const shaking = this.shakingPetId === pet.id ? 'is-shaking' : '';
+    return `
+      <button
+        class="bath-pet ${pet.id === activeId ? 'selected' : ''} ${wet} ${shaking} mood-${mood}"
+        data-action="select-pet"
+        data-id="${pet.id}"
+        data-bath-pet="${pet.id}"
+        style="left:${walk.x}%; top:${walk.y}%; transform: translate(-50%, -100%)"
+        title="${esc(pet.name)}"
+      >
+        <span class="bath-pet-art" style="transform: scaleX(${walk.facing})">
+          ${renderPetSvg(pet.species, pet.stage, mood, size, pet.variant)}
+        </span>
+        <span class="bath-pet-name">${esc(pet.name)}</span>
+      </button>`;
   }
 
   private furnitureMarkup(zone: 'wall' | 'floor'): string {
@@ -828,17 +948,14 @@ export class App {
     roomEl?.classList.toggle('decorating', this.decorateMode);
 
     const banner = this.root.querySelector('.mess-banner');
-    const messCount = this.game.state.messes.length;
-    const hasScooper = this.game.hasScooper();
     if (banner) {
-      if (messCount === 0) {
+      const html = this.messBannerHtml();
+      if (!html) {
         banner.classList.add('hidden');
+        banner.innerHTML = '';
       } else {
         banner.classList.remove('hidden');
-        banner.innerHTML = hasScooper
-          ? `<span>💩 ${messCount} mess${messCount > 1 ? 'es' : ''} — tap to scoop</span>`
-          : `<span>💩 ${messCount} mess${messCount > 1 ? 'es' : ''} — buy a Poop Scooper!</span>
-             <button class="btn tiny primary" data-action="nav" data-panel="shop">Shop</button>`;
+        banner.innerHTML = html;
       }
     }
 
@@ -866,21 +983,13 @@ export class App {
 
     this.ensureWalkState(pets);
     const active = this.game.getActivePet() ?? pets[0]!;
-    const messCount = this.game.state.messes.length;
-    const hasScooper = this.game.hasScooper();
+    const messBanner = this.messBannerHtml();
 
     const placed = this.game.state.placedFurniture.length;
     return `
       <section class="panel home living">
-        <div class="mess-banner ${messCount && !this.decorateMode ? '' : 'hidden'}">
-          ${
-            messCount
-              ? hasScooper
-                ? `<span>💩 ${messCount} mess${messCount > 1 ? 'es' : ''} — tap to scoop</span>`
-                : `<span>💩 ${messCount} mess${messCount > 1 ? 'es' : ''} — buy a Poop Scooper!</span>
-                   <button class="btn tiny primary" data-action="nav" data-panel="shop">Shop</button>`
-              : ''
-          }
+        <div class="mess-banner ${messBanner && !this.decorateMode ? '' : 'hidden'}">
+          ${messBanner}
         </div>
         ${
           this.decorateMode
@@ -966,6 +1075,40 @@ export class App {
     if (alerts && pet) {
       alerts.innerHTML = this.bathroomAlerts(pet);
     }
+    const actions = this.root.querySelector('#bath-actions');
+    if (actions && pet && this.bathOverlay === 'none') {
+      const hasTowel = this.game.hasTowel();
+      const doctor = pet.needsDoctor
+        ? `<button class="btn warn" data-action="visit-doctor" data-id="${pet.id}">🩺 Doctor (${DOCTOR_COST}💰)</button>`
+        : '';
+      const dentist =
+        pet.needsDentist || pet.hasCavities
+          ? `<button class="btn warn" data-action="visit-dentist" data-id="${pet.id}">🦷 Dentist (${DENTIST_COST}💰)</button>`
+          : '';
+      const towel = pet.isWet
+        ? hasTowel
+          ? `<button class="btn primary" data-action="dry-towel" data-id="${pet.id}">🧺 Dry with towel</button>`
+          : `<button class="btn warn" data-action="nav" data-panel="shop">Buy a towel</button>`
+        : '';
+      const tip = !hasTowel ? `<span class="muted tiny">Shop tip: Fluffy Towel (45💰)</span>` : '';
+      actions.innerHTML = `
+          ${doctor}
+          ${dentist}
+          ${towel}
+          <button class="btn soft" data-action="sink">Use sink</button>
+          <button class="btn soft" data-action="toilet" data-id="${pet.id}">Go potty</button>
+          <button class="btn ${pet.isWet ? 'soft' : 'primary'}" data-action="tub-bath" data-id="${pet.id}">Take a bath</button>
+          ${tip}`;
+    }
+    const floor = this.root.querySelector('#bath-floor');
+    if (floor && this.bathOverlay === 'none') {
+      floor.querySelectorAll('.floor-mess').forEach((n) => n.remove());
+      floor.insertAdjacentHTML('beforeend', this.messMarkup('water'));
+      for (const p of this.game.state.pets) {
+        const el = floor.querySelector(`[data-bath-pet="${p.id}"]`) as HTMLElement | null;
+        if (el) el.classList.toggle('is-wet', p.isWet);
+      }
+    }
     const washFill = this.root.querySelector('#wash-fill') as HTMLElement | null;
     if (washFill) washFill.style.width = `${this.washProgress}%`;
     const brushFill = this.root.querySelector('#brush-fill') as HTMLElement | null;
@@ -1003,6 +1146,21 @@ export class App {
 
   private bathroomAlerts(pet: Pet): string {
     const bits: string[] = [];
+    if (pet.isWet) {
+      const left = pet.wetSince != null ? Math.max(0, SHAKE_DRY_MS - (Date.now() - pet.wetSince)) : 0;
+      const secs = Math.ceil(left / 1000);
+      bits.push(
+        this.game.hasTowel()
+          ? `<span class="bath-chip warn">Soaking wet — towel them${secs > 0 ? ` (${secs}s)` : ''}!</span>`
+          : `<span class="bath-chip danger">Wet! Buy a towel or they'll shake (${secs}s)</span>`,
+      );
+    }
+    const puddles = this.game.waterMesses().length;
+    if (puddles > 0) {
+      bits.push(
+        `<span class="bath-chip danger">💧 ${puddles} puddle${puddles > 1 ? 's' : ''} — mop or someone will slip!</span>`,
+      );
+    }
     if (pet.handsDirty) bits.push(`<span class="bath-chip warn">Paws dirty — wash hands!</span>`);
     if (pet.needsDoctor) bits.push(`<span class="bath-chip danger">Needs doctor (${DOCTOR_COST}💰)</span>`);
     if (pet.hasCavities && !pet.needsDentist) {
@@ -1020,15 +1178,26 @@ export class App {
     if (!pet) {
       return `<section class="panel scroll"><div class="empty-state"><p>Hatch a pet first.</p></div></section>`;
     }
-    const mood = this.game.getMood(pet);
+    const pets = this.game.state.pets;
+    this.ensureWalkState(pets);
+    // Keep bathroom walkers mid-floor so they clear the tub & toilet
+    for (const p of pets) {
+      const w = this.petWalk.get(p.id);
+      if (!w) continue;
+      w.y = 48 + (pets.indexOf(p) % 3) * 14;
+      w.x = Math.min(78, Math.max(18, w.x));
+    }
+    const activeId = pet.id;
+    const splashing = Date.now() < this.splashUntil;
     const overlay = this.renderBathOverlay(pet);
+    const hasTowel = this.game.hasTowel();
 
     return `
       <section class="panel bathroom">
         <header class="panel-head row">
           <div>
             <h2>Bathroom</h2>
-            <p>Tub, sink & toilet for ${esc(pet.name)}</p>
+            <p>Tub, sink & toilet — pets wander the tiles</p>
           </div>
           <button class="btn soft" data-action="nav" data-panel="home">Back</button>
         </header>
@@ -1041,28 +1210,37 @@ export class App {
             </div>
             <button class="bath-prop sink" data-action="sink" title="Sink">
               <span class="bath-prop-label">Sink</span>
+              <span class="sink-cabinet" aria-hidden="true"></span>
               <span class="sink-basin"></span>
               <span class="sink-faucet ${this.tapOn ? 'on' : ''}"></span>
             </button>
           </div>
-          <div class="bath-floor">
-            <button class="bath-prop tub" data-action="tub-bath" data-id="${pet.id}" title="Bathtub">
+          <div class="bath-floor" id="bath-floor">
+            <button class="bath-prop tub ${splashing ? 'splashing' : ''}" data-action="tub-bath" data-id="${pet.id}" title="Bathtub">
               <span class="bath-prop-label">Tub</span>
-              <span class="tub-rim"></span>
-              <span class="tub-water"></span>
+              <span class="tub-faucet" aria-hidden="true"></span>
+              <span class="tub-body">
+                <span class="tub-inner"><span class="tub-water"></span></span>
+              </span>
+              <span class="tub-foot left" aria-hidden="true"></span>
+              <span class="tub-foot right" aria-hidden="true"></span>
+              <span class="tub-splash-drops" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+              </span>
             </button>
-            <div class="bath-pet ${mood}">
-              ${renderPetSvg(pet.species, pet.stage, mood, 110, pet.variant)}
-              <p class="bath-pet-name">${esc(pet.name)}</p>
-            </div>
             <button class="bath-prop toilet" data-action="toilet" data-id="${pet.id}" title="Toilet">
               <span class="bath-prop-label">Toilet</span>
-              <span class="toilet-tank"></span>
-              <span class="toilet-bowl"></span>
+              <span class="toilet-unit">
+                <span class="toilet-tank"></span>
+                <span class="toilet-seat"><span class="toilet-water"></span></span>
+                <span class="toilet-base"></span>
+              </span>
             </button>
+            ${this.messMarkup('water')}
+            ${pets.map((p) => this.bathPetMarkup(p, activeId)).join('')}
           </div>
         </div>
-        <div class="bath-actions">
+        <div class="bath-actions" id="bath-actions">
           ${
             pet.needsDoctor
               ? `<button class="btn warn" data-action="visit-doctor" data-id="${pet.id}">🩺 Doctor (${DOCTOR_COST}💰)</button>`
@@ -1073,9 +1251,17 @@ export class App {
               ? `<button class="btn warn" data-action="visit-dentist" data-id="${pet.id}">🦷 Dentist (${DENTIST_COST}💰)</button>`
               : ''
           }
+          ${
+            pet.isWet
+              ? hasTowel
+                ? `<button class="btn primary" data-action="dry-towel" data-id="${pet.id}">🧺 Dry with towel</button>`
+                : `<button class="btn warn" data-action="nav" data-panel="shop">Buy a towel</button>`
+              : ''
+          }
           <button class="btn soft" data-action="sink">Use sink</button>
           <button class="btn soft" data-action="toilet" data-id="${pet.id}">Go potty</button>
-          <button class="btn primary" data-action="tub-bath" data-id="${pet.id}">Take a bath</button>
+          <button class="btn ${pet.isWet ? 'soft' : 'primary'}" data-action="tub-bath" data-id="${pet.id}">Take a bath</button>
+          ${!hasTowel ? `<span class="muted tiny">Shop tip: Fluffy Towel (45💰)</span>` : ''}
         </div>
         ${overlay}
       </section>`;
@@ -1580,7 +1766,10 @@ export class App {
     const nextScroll = this.root.querySelector('.panel.scroll') as HTMLElement | null;
     if (nextScroll && scrollTop > 0) nextScroll.scrollTop = scrollTop;
 
-    if (this.panel === 'home' && this.root.querySelector('.living-room') && !this.decorateMode) {
+    if (
+      (this.panel === 'home' && this.root.querySelector('.living-room') && !this.decorateMode) ||
+      (this.panel === 'bathroom' && this.bathOverlay === 'none' && this.root.querySelector('.bath-floor'))
+    ) {
       this.startWalking();
     } else if (this.walkRaf) {
       window.cancelAnimationFrame(this.walkRaf);

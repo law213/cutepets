@@ -26,14 +26,18 @@ export interface Needs {
   health: number;
 }
 
+export type MessKind = 'poop' | 'water';
+
 export interface FloorMess {
   id: string;
   petId: string;
-  /** Percent across the living-room floor (0–100). */
+  /** Percent across the floor (0–100). */
   x: number;
   /** Percent down the floor area (0–100). */
   y: number;
   createdAt: number;
+  /** Soft-serve mess vs bath splash puddle. */
+  kind?: MessKind;
 }
 
 export type FurnitureTypeId = 'couch' | 'rug' | 'plant' | 'shelf' | 'lamp' | 'table';
@@ -71,6 +75,9 @@ export interface Pet {
   needsDoctor: boolean;
   /** Tooth sickness from cavities — needs a dentist visit. */
   needsDentist: boolean;
+  /** Soaking wet after a bath — needs a towel or they'll shake dry. */
+  isWet: boolean;
+  wetSince: number | null;
   eggType: EggTypeId;
 }
 
