@@ -328,6 +328,45 @@ p {
   animation: none;
 }
 
+.pet-visual.mood-tired .pet-figure,
+.room-pet.mood-tired .pet-figure {
+  animation: tiredSway 3.4s ease-in-out infinite;
+}
+
+.zzz text {
+  animation: zDrift 1.8s ease-in-out infinite;
+}
+
+.zzz text:nth-child(2) {
+  animation-delay: 0.25s;
+}
+
+.zzz text:nth-child(3) {
+  animation-delay: 0.5s;
+}
+
+@keyframes zDrift {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: translate(0, 0);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(3px, -6px);
+  }
+}
+
+@keyframes tiredSway {
+  0%,
+  100% {
+    transform: translateY(2px);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
 @keyframes breathe {
   0%,
   100% {
@@ -975,6 +1014,58 @@ p {
   text-align: center;
   display: grid;
   gap: 0.75rem;
+}
+
+.daily-card.treasure {
+  background: linear-gradient(160deg, rgba(255, 250, 245, 0.95), rgba(255, 236, 200, 0.9));
+  border: 1px solid rgba(232, 197, 71, 0.35);
+}
+
+.treasure-hero {
+  font-size: 3rem;
+  line-height: 1;
+  animation: bubblePop 2.2s ease-in-out infinite;
+}
+
+.treasure-loot {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.treasure-rota {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.treasure-chip {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.55rem 0.7rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.treasure-chip.active {
+  box-shadow: inset 0 0 0 2px var(--mint);
+  background: rgba(95, 191, 179, 0.18);
+}
+
+.treasure-chip .t-icon {
+  font-size: 1.25rem;
+}
+
+.treasure-chip .t-day {
+  color: var(--ink-soft);
+  font-size: 0.72rem;
 }
 
 .daily-streak {

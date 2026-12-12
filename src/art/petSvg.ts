@@ -7,13 +7,33 @@ const STAGE_SCALE: Record<Stage, number> = {
   adult: 1,
 };
 
+function zzzMarks(x = 28, y = -28): string {
+  return `
+    <g class="zzz" opacity="0.85">
+      <text x="${x}" y="${y}" font-size="14" fill="#5c534c" font-family="Nunito,sans-serif" font-weight="800">z</text>
+      <text x="${x + 10}" y="${y - 14}" font-size="11" fill="#5c534c" font-family="Nunito,sans-serif" font-weight="700" opacity="0.7">z</text>
+      <text x="${x + 18}" y="${y - 26}" font-size="8" fill="#5c534c" font-family="Nunito,sans-serif" font-weight="700" opacity="0.5">z</text>
+    </g>`;
+}
+
 function eyes(mood: Mood, cx = 0): string {
   if (mood === 'sleeping') {
     return `
       <path d="M${-18 + cx} -8 Q${-12 + cx} -4 ${-6 + cx} -8" fill="none" stroke="#3d2c29" stroke-width="2.5" stroke-linecap="round"/>
       <path d="M${6 + cx} -8 Q${12 + cx} -4 ${18 + cx} -8" fill="none" stroke="#3d2c29" stroke-width="2.5" stroke-linecap="round"/>
-      <text x="28" y="-28" font-size="14" opacity="0.7">z</text>
-      <text x="36" y="-40" font-size="10" opacity="0.5">z</text>`;
+      ${zzzMarks(28, -28)}`;
+  }
+  if (mood === 'tired') {
+    // Heavy lids, eyes closing, drifting Z's
+    return `
+      <ellipse cx="${-12 + cx}" cy="-6" rx="8" ry="5.5" fill="#3d2c29"/>
+      <ellipse cx="${12 + cx}" cy="-6" rx="8" ry="5.5" fill="#3d2c29"/>
+      <ellipse cx="${-10 + cx}" cy="-7.5" rx="2.4" ry="1.6" fill="#fff" opacity="0.85"/>
+      <ellipse cx="${14 + cx}" cy="-7.5" rx="2.4" ry="1.6" fill="#fff" opacity="0.85"/>
+      <path d="M${-20 + cx} -10 Q${-12 + cx} -14 ${-4 + cx} -10" fill="none" stroke="#3d2c29" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+      <path d="M${4 + cx} -10 Q${12 + cx} -14 ${20 + cx} -10" fill="none" stroke="#3d2c29" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+      <path d="M-7 12 Q0 14 7 12" fill="none" stroke="#3d2c29" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+      ${zzzMarks(30, -30)}`;
   }
   if (mood === 'sick') {
     return `
@@ -60,8 +80,17 @@ function bunnyEyes(mood: Mood): string {
     return `
       <path d="M-22 -10 Q-14 -5 -6 -10" fill="none" stroke="#4a342c" stroke-width="2.4" stroke-linecap="round"/>
       <path d="M6 -10 Q14 -5 22 -10" fill="none" stroke="#4a342c" stroke-width="2.4" stroke-linecap="round"/>
-      <text x="30" y="-34" font-size="13" fill="#4a342c" opacity="0.65">z</text>
-      <text x="38" y="-46" font-size="9" fill="#4a342c" opacity="0.45">z</text>`;
+      ${zzzMarks(30, -34)}`;
+  }
+  if (mood === 'tired') {
+    return `
+      <ellipse cx="-14" cy="-7" rx="8" ry="5" fill="#4a342c"/>
+      <ellipse cx="14" cy="-7" rx="8" ry="5" fill="#4a342c"/>
+      <ellipse cx="-11" cy="-8.2" rx="2.6" ry="1.5" fill="#fff" opacity="0.85"/>
+      <ellipse cx="17" cy="-8.2" rx="2.6" ry="1.5" fill="#fff" opacity="0.85"/>
+      <path d="M-22 -11 Q-14 -15 -6 -11" fill="none" stroke="#4a342c" stroke-width="2" opacity="0.5"/>
+      <path d="M6 -11 Q14 -15 22 -11" fill="none" stroke="#4a342c" stroke-width="2" opacity="0.5"/>
+      ${zzzMarks(32, -36)}`;
   }
 
   const extras =
@@ -254,8 +283,18 @@ function dragoEyes(mood: Mood): string {
     return `
       <path d="M-20 -10 Q-12 -5 -4 -10" fill="none" stroke="#3d2c29" stroke-width="2.4" stroke-linecap="round"/>
       <path d="M4 -10 Q12 -5 20 -10" fill="none" stroke="#3d2c29" stroke-width="2.4" stroke-linecap="round"/>
-      <text x="28" y="-34" font-size="13" fill="#3d2c29" opacity="0.65">z</text>
-      <text x="36" y="-46" font-size="9" fill="#3d2c29" opacity="0.45">z</text>`;
+      ${zzzMarks(28, -34)}`;
+  }
+  if (mood === 'tired') {
+    return `
+      <ellipse cx="-13" cy="-6" rx="8.5" ry="5.2" fill="#3d2c29"/>
+      <ellipse cx="13" cy="-6" rx="8.5" ry="5.2" fill="#3d2c29"/>
+      <ellipse cx="-10" cy="-7.5" rx="2.8" ry="1.7" fill="#fff" opacity="0.9"/>
+      <ellipse cx="16" cy="-7.5" rx="2.8" ry="1.7" fill="#fff" opacity="0.9"/>
+      <path d="M-22 -10 Q-13 -15 -4 -10" fill="none" stroke="#3d2c29" stroke-width="2.1" stroke-linecap="round" opacity="0.55"/>
+      <path d="M4 -10 Q13 -15 22 -10" fill="none" stroke="#3d2c29" stroke-width="2.1" stroke-linecap="round" opacity="0.55"/>
+      <path d="M-6 12 Q0 13.5 6 12" fill="none" stroke="#3d2c29" stroke-width="1.8" stroke-linecap="round" opacity="0.65"/>
+      ${zzzMarks(30, -36)}`;
   }
   const extras =
     mood === 'sick'

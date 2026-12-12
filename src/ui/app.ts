@@ -2,6 +2,7 @@ import { sfx } from '../audio/sounds';
 import { renderEggSvg, renderPetSvg } from '../art/petSvg';
 import {
   ACHIEVEMENTS,
+  DAILY_TREASURES,
   DRAGON_VARIANTS,
   EGGS,
   HUNGER_THOUGHTS,
@@ -11,6 +12,7 @@ import {
   STAGE_THRESHOLDS,
   getPetCodex,
   petBreedLabel,
+  treasureForStreak,
 } from '../game/data';
 import type { GameEngine } from '../game/engine';
 import type { Egg, Mood, PanelId, Pet, ShopItem } from '../game/types';
@@ -102,6 +104,7 @@ export class App {
   private onClick(e: Event) {
     const el = (e.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
     if (!el) return;
+    e.stopPropagation();
     const action = el.dataset.action!;
     const id = el.dataset.id;
 
@@ -252,7 +255,7 @@ export class App {
           </div>
           <div class="top-actions">
             <button class="chip coin-chip" title="Coins">${coins} 💰</button>
-            <button class="icon-btn" data-action="nav" data-panel="daily" title="Daily reward">🎁</button>
+            <button class="icon-btn" data-action="nav" data-panel="daily" title="Daily treasure">🎁</button>
             <button class="icon-btn" data-action="nav" data-panel="book" title="Pet Book">📖</button>
             <button class="icon-btn" data-action="nav" data-panel="achievements" title="Achievements">🏆</button>
             <button class="icon-btn" data-action="nav" data-panel="room" title="Room">🖼️</button>
@@ -878,19 +881,50 @@ export class App {
   private renderDaily(): string {
     const { streak } = this.game.state.daily;
     const can = this.game.canClaimDaily();
-    const next = Math.min(20 + (can ? streak + 1 : streak) * 10, 120);
+    const nextStreak = can ? streak + 1 : Math.max(streak, 1);
+    const treasure = treasureForStreak(can ? nextStreak : Math.max(streak, 1));
+    const streakBonus = Math.min(8 * Math.max(0, (can ? nextStreak : streak) - 1), 40);
+    const coins = treasure.coins + (can ? streakBonus : Math.min(8 * Math.max(0, streak - 1), 40));
     return `
       <section class="panel scroll">
         <header class="panel-head">
-          <h2>Daily Reward</h2>
-          <p>Come back every day to build your streak</p>
+          <h2>Daily Treasure</h2>
+          <p>Log in every day for a new chest — keep the streak going!</p>
         </header>
-        <div class="daily-card">
+        <div class="daily-card treasure">
           <div class="daily-streak">🔥 ${streak} day streak</div>
-          <p>Today's reward: <strong>${can ? next : '—'}</strong> coins</p>
+          <div class="treasure-hero" aria-hidden="true">${treasure.icon}</div>
+          <h3>${can ? treasure.name : 'Treasure claimed'}</h3>
+          <p class="muted">${can ? treasure.blurb : 'Come back tomorrow for the next chest.'}</p>
+          ${
+            can
+              ? `<ul class="treasure-loot">
+                   <li>+${coins} coins</li>
+                   ${treasure.items
+                     .map((it) => {
+                       const def = SHOP_ITEMS.find((s) => s.id === it.id);
+                       return `<li>${def?.icon ?? '🎁'} ${def?.name ?? it.id} ×${it.qty}</li>`;
+                     })
+                     .join('')}
+                 </ul>`
+              : ''
+          }
           <button class="btn primary" data-action="daily" ${can ? '' : 'disabled'}>
-            ${can ? 'Claim reward' : 'Come back tomorrow'}
+            ${can ? 'Open treasure' : 'Come back tomorrow'}
           </button>
+        </div>
+        <h3 class="section-label">Treasure rota</h3>
+        <div class="treasure-rota">
+          ${DAILY_TREASURES.map((t, i) => {
+            const dayNum = i + 1;
+            const active = can && (nextStreak - 1) % DAILY_TREASURES.length === i;
+            return `
+              <div class="treasure-chip ${active ? 'active' : ''}">
+                <span class="t-icon">${t.icon}</span>
+                <span class="t-name">${t.name}</span>
+                <span class="t-day">Day ${dayNum}+</span>
+              </div>`;
+          }).join('')}
         </div>
       </section>`;
   }
