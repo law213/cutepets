@@ -225,7 +225,7 @@ export const STAGE_THRESHOLDS = {
 
 /** Placed furniture scale limits (decorate mode). */
 export const FURN_SCALE_MIN = 0.7;
-export const FURN_SCALE_MAX = 1.25;
+export const FURN_SCALE_MAX = 1.35;
 export const FURN_SCALE_STEP = 0.1;
 /** Oven cook time for raw groceries. */
 export const COOK_MS = 4_500;

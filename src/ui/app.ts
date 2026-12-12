@@ -162,10 +162,14 @@ export class App {
 
   private onPointer(e: Event) {
     const ctrl = (e.target as HTMLElement).closest('[data-action^="furn-"]') as HTMLElement | null;
-    if (ctrl) return; // let click handler own rotate/size buttons
+    if (ctrl) {
+      e.stopPropagation();
+      return; // click handler owns rotate/size — never start a drag
+    }
     const furn = (e.target as HTMLElement).closest('[data-furn-id]') as HTMLElement | null;
     if (furn && this.decorateMode) {
       this.selectedFurnId = furn.dataset.furnId ?? null;
+      this.patchDecorateToolbar();
       e.preventDefault();
       this.dragFurnId = furn.dataset.furnId ?? null;
       furn.setPointerCapture?.((e as PointerEvent).pointerId);
@@ -447,32 +451,48 @@ export class App {
         sfx.click(this.sound());
         this.decorateMode = !this.decorateMode;
         this.dragFurnId = null;
-        this.selectedFurnId = null;
+        this.selectedFurnId = this.decorateMode
+          ? (this.game.state.placedFurniture[0]?.id ?? null)
+          : null;
         if (this.decorateMode && this.walkRaf) {
           window.cancelAnimationFrame(this.walkRaf);
           this.walkRaf = 0;
         }
         this.render();
         break;
-      case 'furn-rotate':
-        if (id) {
+      case 'furn-select':
+        if (id && this.decorateMode) {
           sfx.click(this.sound());
           this.selectedFurnId = id;
-          this.game.rotateFurniture(id);
+          this.patchDecorateToolbar();
+          this.patchLivingRoom();
+        }
+        break;
+      case 'furn-rotate':
+        if (id || this.selectedFurnId) {
+          const fid = id ?? this.selectedFurnId!;
+          sfx.click(this.sound());
+          this.selectedFurnId = fid;
+          this.game.rotateFurniture(fid);
+          this.applyFurnTransform(fid);
         }
         break;
       case 'furn-grow':
-        if (id) {
+        if (id || this.selectedFurnId) {
+          const fid = id ?? this.selectedFurnId!;
           sfx.click(this.sound());
-          this.selectedFurnId = id;
-          this.game.scaleFurniture(id, 1);
+          this.selectedFurnId = fid;
+          this.game.scaleFurniture(fid, 1);
+          this.applyFurnTransform(fid);
         }
         break;
       case 'furn-shrink':
-        if (id) {
+        if (id || this.selectedFurnId) {
+          const fid = id ?? this.selectedFurnId!;
           sfx.click(this.sound());
-          this.selectedFurnId = id;
-          this.game.scaleFurniture(id, -1);
+          this.selectedFurnId = fid;
+          this.game.scaleFurniture(fid, -1);
+          this.applyFurnTransform(fid);
         }
         break;
       case 'cook-food':
@@ -572,6 +592,7 @@ export class App {
     const room = ROOMS[this.game.state.activeRoom] ?? ROOMS.meadow!;
     const nav: { id: PanelId; label: string; icon: string }[] = [
       { id: 'home', label: 'Home', icon: '🏠' },
+      { id: 'kitchen', label: 'Kitchen', icon: '🍳' },
       { id: 'care', label: 'Care', icon: '💝' },
       { id: 'eggs', label: 'Eggs', icon: '🥚' },
       { id: 'games', label: 'Play', icon: '🎮' },
@@ -591,6 +612,7 @@ export class App {
           </div>
           <div class="top-actions">
             <button class="chip coin-chip" title="Coins">${coins} 💰</button>
+            <button class="icon-btn" data-action="nav" data-panel="kitchen" title="Kitchen">🍳</button>
             <button class="icon-btn" data-action="nav" data-panel="daily" title="Daily treasure">🎁</button>
             <button class="icon-btn" data-action="nav" data-panel="book" title="Pet Book">📖</button>
             <button class="icon-btn" data-action="nav" data-panel="achievements" title="Achievements">🏆</button>
@@ -879,6 +901,48 @@ export class App {
       .join('');
   }
 
+  private applyFurnTransform(placedId: string) {
+    const piece = this.game.state.placedFurniture.find((p) => p.id === placedId);
+    const el = this.root.querySelector(`[data-furn-id="${placedId}"]`) as HTMLElement | null;
+    if (!piece || !el) {
+      this.patchLivingRoom();
+      return;
+    }
+    el.style.setProperty('--furn-rot', `${piece.rotation ?? 0}deg`);
+    el.style.setProperty('--furn-scale', String(piece.scale ?? 1));
+    el.classList.toggle('selected', this.selectedFurnId === placedId);
+    this.patchDecorateToolbar();
+  }
+
+  private decorateToolbarHtml(): string {
+    if (!this.decorateMode) return '';
+    const piece = this.game.state.placedFurniture.find((p) => p.id === this.selectedFurnId);
+    if (!piece) {
+      return `<div class="decorate-banner" id="decorate-toolbar">Tap a piece, then rotate or resize · pets hide while decorating</div>`;
+    }
+    const def = FURNITURE[piece.type]!;
+    const rot = piece.rotation ?? 0;
+    const scale = Math.round((piece.scale ?? 1) * 100);
+    return `
+      <div class="decorate-banner" id="decorate-toolbar">
+        <span class="decor-selected">${esc(def.name)} · ${rot}° · ${scale}%</span>
+        <div class="decor-tools">
+          <button type="button" class="btn soft tiny" data-action="furn-rotate" data-id="${piece.id}">⟲ Rotate</button>
+          <button type="button" class="btn soft tiny" data-action="furn-shrink" data-id="${piece.id}">− Smaller</button>
+          <button type="button" class="btn soft tiny" data-action="furn-grow" data-id="${piece.id}">+ Bigger</button>
+        </div>
+      </div>`;
+  }
+
+  private patchDecorateToolbar() {
+    const bar = this.root.querySelector('#decorate-toolbar');
+    if (!bar) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = this.decorateToolbarHtml().trim();
+    const next = wrap.firstElementChild;
+    if (next) bar.replaceWith(next);
+  }
+
   private furnPieceMarkup(p: PlacedFurniture): string {
     const def = FURNITURE[p.type]!;
     const rot = p.rotation ?? 0;
@@ -889,19 +953,10 @@ export class App {
         class="furn-piece furn-${p.type} ${this.decorateMode ? 'movable' : ''} ${selected ? 'selected' : ''}"
         data-furn-id="${p.id}"
         style="left:${p.x}%; top:${p.y}%; --furn-rot:${rot}deg; --furn-scale:${scale}"
-        title="${this.decorateMode ? `Drag · rotate · resize ${def.name}` : def.name}"
+        title="${this.decorateMode ? `Drag to move · use toolbar to rotate/resize` : def.name}"
       >
         <span class="furn-visual" aria-hidden="true"></span>
-        ${
-          this.decorateMode
-            ? `<div class="furn-controls">
-                 <button type="button" class="furn-ctrl" data-action="furn-rotate" data-id="${p.id}" title="Rotate">⟲</button>
-                 <button type="button" class="furn-ctrl" data-action="furn-shrink" data-id="${p.id}" title="Smaller">−</button>
-                 <button type="button" class="furn-ctrl" data-action="furn-grow" data-id="${p.id}" title="Bigger">+</button>
-               </div>
-               <span class="furn-label">${esc(def.name)}</span>`
-            : ''
-        }
+        ${this.decorateMode ? `<span class="furn-label">${esc(def.name)}</span>` : ''}
       </div>`;
   }
 
@@ -941,12 +996,12 @@ export class App {
         <div class="quick-actions">
           <button class="btn soft" data-action="nav" data-panel="care">Care</button>
           <button class="btn soft" data-action="bathe" data-id="${pet.id}">🛁 Bath</button>
-          <button class="btn soft" data-action="nav" data-panel="kitchen">🍳 Kitchen</button>
+          <button class="btn primary" data-action="nav" data-panel="kitchen">🍳 Kitchen</button>
           <button class="btn soft" data-action="sleep">${pet.isSleeping ? 'Wake' : 'Sleep'}</button>
           <button class="btn soft ${this.decorateMode ? 'active-decor' : ''}" data-action="decorate-toggle">
             ${this.decorateMode ? 'Done' : 'Decorate'}
           </button>
-          <button class="btn primary" data-action="nav" data-panel="games">Play</button>
+          <button class="btn soft" data-action="nav" data-panel="games">Play</button>
         </div>
       </div>`;
   }
@@ -959,61 +1014,64 @@ export class App {
     const active = this.game.getActivePet();
     const activeId = active?.id ?? null;
 
-    // Sync pet nodes (add/remove without full remount when possible)
+    // Sync pet nodes — hide completely while decorating
     const floor = this.root.querySelector('.living-floor');
     if (floor) {
-      const existing = new Set(
-        Array.from(floor.querySelectorAll('[data-room-pet]')).map(
-          (el) => (el as HTMLElement).dataset.roomPet!,
-        ),
-      );
-      for (const pet of pets) {
-        let el = floor.querySelector(`[data-room-pet="${pet.id}"]`) as HTMLElement | null;
-        if (!el) {
-          floor.insertAdjacentHTML('beforeend', this.roomPetMarkup(pet, activeId));
-          el = floor.querySelector(`[data-room-pet="${pet.id}"]`) as HTMLElement;
-        }
-        if (!el) continue;
-        el.classList.toggle('selected', pet.id === activeId);
-        el.classList.toggle('dirty', this.game.isPetDirty(pet));
-        el.classList.toggle('hungry', this.game.isPetHungry(pet));
-        // Refresh overlays
-        const art = el.querySelector('.room-pet-art');
-        if (art) {
-          const dirty = this.game.isPetDirty(pet);
-          let overlay = art.querySelector('.dirt-overlay');
-          if (dirty && !overlay) {
-            art.insertAdjacentHTML(
-              'beforeend',
-              `<span class="dirt-overlay" aria-hidden="true">
-                 <span class="leaf l1">🍃</span>
-                 <span class="leaf l2">🍂</span>
-                 <span class="stick s1"></span>
-                 <span class="stick s2"></span>
-                 <span class="stink sk1"></span>
-                 <span class="stink sk2"></span>
-                 <span class="stink sk3"></span>
-               </span>`,
-            );
-          } else if (!dirty && overlay) {
-            overlay.remove();
+      if (this.decorateMode) {
+        floor.querySelectorAll('[data-room-pet]').forEach((n) => n.remove());
+      } else {
+        const existing = new Set(
+          Array.from(floor.querySelectorAll('[data-room-pet]')).map(
+            (el) => (el as HTMLElement).dataset.roomPet!,
+          ),
+        );
+        for (const pet of pets) {
+          let el = floor.querySelector(`[data-room-pet="${pet.id}"]`) as HTMLElement | null;
+          if (!el) {
+            floor.insertAdjacentHTML('beforeend', this.roomPetMarkup(pet, activeId));
+            el = floor.querySelector(`[data-room-pet="${pet.id}"]`) as HTMLElement;
           }
+          if (!el) continue;
+          el.classList.toggle('selected', pet.id === activeId);
+          el.classList.toggle('dirty', this.game.isPetDirty(pet));
+          el.classList.toggle('hungry', this.game.isPetHungry(pet));
+          const art = el.querySelector('.room-pet-art');
+          if (art) {
+            const dirty = this.game.isPetDirty(pet);
+            let overlay = art.querySelector('.dirt-overlay');
+            if (dirty && !overlay) {
+              art.insertAdjacentHTML(
+                'beforeend',
+                `<span class="dirt-overlay" aria-hidden="true">
+                   <span class="leaf l1">🍃</span>
+                   <span class="leaf l2">🍂</span>
+                   <span class="stick s1"></span>
+                   <span class="stick s2"></span>
+                   <span class="stink sk1"></span>
+                   <span class="stink sk2"></span>
+                   <span class="stink sk3"></span>
+                 </span>`,
+              );
+            } else if (!dirty && overlay) {
+              overlay.remove();
+            }
+          }
+          const hungry = this.game.isPetHungry(pet);
+          let bubble = el.querySelector('.thought-bubble');
+          if (hungry && !bubble) {
+            const food = HUNGER_THOUGHTS[pet.species] ?? '🍪';
+            el.insertAdjacentHTML(
+              'afterbegin',
+              `<span class="thought-bubble" aria-hidden="true"><span class="thought-food">${food}</span></span>`,
+            );
+          } else if (!hungry && bubble) {
+            bubble.remove();
+          }
+          existing.delete(pet.id);
         }
-        const hungry = this.game.isPetHungry(pet);
-        let bubble = el.querySelector('.thought-bubble');
-        if (hungry && !bubble) {
-          const food = HUNGER_THOUGHTS[pet.species] ?? '🍪';
-          el.insertAdjacentHTML(
-            'afterbegin',
-            `<span class="thought-bubble" aria-hidden="true"><span class="thought-food">${food}</span></span>`,
-          );
-        } else if (!hungry && bubble) {
-          bubble.remove();
+        for (const gone of existing) {
+          floor.querySelector(`[data-room-pet="${gone}"]`)?.remove();
         }
-        existing.delete(pet.id);
-      }
-      for (const gone of existing) {
-        floor.querySelector(`[data-room-pet="${gone}"]`)?.remove();
       }
 
       // Refresh messes
@@ -1022,7 +1080,7 @@ export class App {
         floor.insertAdjacentHTML('beforeend', this.messMarkup());
       }
 
-      // Refresh floor furniture (skip while dragging)
+      // Refresh floor furniture (skip while dragging / transforming)
       if (!this.dragFurnId) {
         floor.querySelectorAll('.furn-piece').forEach((n) => n.remove());
         floor.insertAdjacentHTML('afterbegin', this.furnitureMarkup('floor'));
@@ -1084,7 +1142,7 @@ export class App {
         </div>
         ${
           this.decorateMode
-            ? `<div class="decorate-banner">Drag · ⟲ rotate · −/+ size · ${placed ? `${placed} piece${placed > 1 ? 's' : ''}` : 'Buy furniture in the shop'}</div>`
+            ? this.decorateToolbarHtml()
             : !placed
               ? `<div class="empty-house-hint">Empty house — buy furniture in the Shop, then tap Decorate</div>`
               : ''
@@ -1092,11 +1150,14 @@ export class App {
         <div class="living-room ${this.decorateMode ? 'decorating' : ''}" aria-label="Living room">
           <div class="living-wall">
             <div class="living-window"></div>
+            <button class="kitchen-door" data-action="nav" data-panel="kitchen" title="Go to kitchen">
+              <span class="kitchen-door-label">🍳 Kitchen</span>
+            </button>
             ${this.furnitureMarkup('wall')}
           </div>
           <div class="living-floor">
             ${this.furnitureMarkup('floor')}
-            ${pets.map((p) => this.roomPetMarkup(p, active.id)).join('')}
+            ${this.decorateMode ? '' : pets.map((p) => this.roomPetMarkup(p, active.id)).join('')}
             ${this.decorateMode ? '' : this.messMarkup()}
           </div>
         </div>
