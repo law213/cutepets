@@ -48,6 +48,10 @@ export interface PlacedFurniture {
   /** Percent position in wall or floor zone. */
   x: number;
   y: number;
+  /** Degrees clockwise (0 / 90 / 180 / 270). */
+  rotation?: number;
+  /** Visual scale (capped so pieces stay cozy, not huge). */
+  scale?: number;
 }
 
 export interface Pet {
@@ -188,4 +192,5 @@ export type PanelId =
   | 'achievements'
   | 'daily'
   | 'book'
-  | 'bathroom';
+  | 'bathroom'
+  | 'kitchen';
