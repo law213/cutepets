@@ -1,0 +1,695 @@
+import { sfx } from '../audio/sounds';
+import { renderEggSvg, renderPetSvg } from '../art/petSvg';
+import {
+  ACHIEVEMENTS,
+  EGGS,
+  ROOMS,
+  SHOP_ITEMS,
+  SPECIES,
+  STAGE_THRESHOLDS,
+} from '../game/data';
+import type { GameEngine } from '../game/engine';
+import type { Egg, Mood, PanelId, Pet, ShopItem } from '../game/types';
+import { MINI_GAMES, mountMiniGame, type MiniGameId } from '../minigames/games';
+
+const NEED_META: { key: keyof Pet['needs']; label: string; icon: string }[] = [
+  { key: 'hunger', label: 'Hunger', icon: '🍽️' },
+  { key: 'happiness', label: 'Joy', icon: '💖' },
+  { key: 'cleanliness', label: 'Clean', icon: '✨' },
+  { key: 'energy', label: 'Energy', icon: '⚡' },
+  { key: 'health', label: 'Health', icon: '💚' },
+];
+
+function esc(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatRemaining(ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return m > 0 ? `${m}:${String(r).padStart(2, '0')}` : `${r}s`;
+}
+
+export class App {
+  private panel: PanelId = 'home';
+  private shopTab: ShopItem['category'] | 'all' = 'food';
+  private activeGame: MiniGameId | null = null;
+  private cleanupGame: (() => void) | null = null;
+  private root: HTMLElement;
+  private game: GameEngine;
+
+  constructor(root: HTMLElement, game: GameEngine) {
+    this.root = root;
+    this.game = game;
+    this.game.subscribe(() => {
+      // Avoid wiping in-progress mini-games on toast/coin updates
+      if (this.activeGame && this.panel === 'games') {
+        this.patchChrome();
+        return;
+      }
+      this.render();
+    });
+    this.root.addEventListener('click', (e) => this.onClick(e));
+    this.root.addEventListener('pointerdown', (e) => this.onPointer(e));
+    window.setInterval(() => this.game.tick(), 1000);
+    this.render();
+  }
+
+  private patchChrome(): void {
+    const coin = this.root.querySelector('.coin-chip');
+    if (coin) coin.textContent = `${this.game.state.coins} 💰`;
+    const toasts = this.root.querySelector('.toasts');
+    if (toasts) {
+      toasts.innerHTML = this.game.toasts
+        .map((t) => `<div class="toast ${t.kind ?? 'info'}">${esc(t.message)}</div>`)
+        .join('');
+    }
+  }
+
+  private sound() {
+    return this.game.state.soundEnabled;
+  }
+
+  private onPointer(e: Event) {
+    const t = (e.target as HTMLElement).closest('[data-egg-tap]') as HTMLElement | null;
+    if (!t) return;
+    const id = t.dataset.eggTap!;
+    this.game.tapEgg(id);
+    sfx.tap(this.sound());
+    t.classList.add('tapped');
+    window.setTimeout(() => t.classList.remove('tapped'), 150);
+  }
+
+  private onClick(e: Event) {
+    const el = (e.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
+    if (!el) return;
+    const action = el.dataset.action!;
+    const id = el.dataset.id;
+
+    switch (action) {
+      case 'nav':
+        sfx.click(this.sound());
+        this.closeGame();
+        this.panel = el.dataset.panel as PanelId;
+        this.render();
+        break;
+      case 'hatch':
+        if (id) {
+          const pet = this.game.hatchEgg(id);
+          if (pet) {
+            sfx.hatch(this.sound());
+            this.panel = 'home';
+            this.render();
+          }
+        }
+        break;
+      case 'select-pet':
+        if (id) {
+          sfx.click(this.sound());
+          this.game.setActivePet(id);
+          this.panel = 'home';
+        }
+        break;
+      case 'use-item':
+        if (id && this.game.useItem(id)) {
+          const item = SHOP_ITEMS.find((i) => i.id === id);
+          if (item?.category === 'food') sfx.feed(this.sound());
+          else if (item?.category === 'toy') sfx.play(this.sound());
+          else sfx.click(this.sound());
+        }
+        break;
+      case 'bathe':
+        if (this.game.bathe()) sfx.clean(this.sound());
+        break;
+      case 'sleep':
+        if (this.game.putToSleep()) sfx.sleep(this.sound());
+        break;
+      case 'buy':
+        if (id && this.game.buyItem(id)) sfx.buy(this.sound());
+        break;
+      case 'shop-tab':
+        sfx.click(this.sound());
+        this.shopTab = el.dataset.tab as typeof this.shopTab;
+        this.render();
+        break;
+      case 'set-room':
+        if (id) {
+          sfx.click(this.sound());
+          this.game.setRoom(id);
+        }
+        break;
+      case 'daily':
+        if (this.game.claimDaily()) sfx.reward(this.sound());
+        break;
+      case 'toggle-sound':
+        this.game.toggleSound();
+        sfx.click(this.game.state.soundEnabled);
+        break;
+      case 'play-game':
+        if (id) {
+          sfx.click(this.sound());
+          this.startGame(id as MiniGameId);
+        }
+        break;
+      case 'close-game':
+        this.closeGame();
+        this.render();
+        break;
+      case 'rename':
+        this.promptRename();
+        break;
+      case 'reset':
+        if (confirm('Reset all progress? This cannot be undone.')) {
+          this.game.reset();
+          this.panel = 'home';
+        }
+        break;
+      case 'dismiss-tutorial':
+        this.game.finishTutorial();
+        break;
+      default:
+        break;
+    }
+  }
+
+  private promptRename() {
+    const pet = this.game.getActivePet();
+    if (!pet) return;
+    const name = prompt('Name your pet:', pet.name);
+    if (name) {
+      this.game.renamePet(pet.id, name);
+      sfx.click(this.sound());
+    }
+  }
+
+  private startGame(id: MiniGameId) {
+    this.closeGame();
+    this.activeGame = id;
+    this.panel = 'games';
+    this.render();
+  }
+
+  private closeGame() {
+    this.cleanupGame?.();
+    this.cleanupGame = null;
+    this.activeGame = null;
+  }
+
+  private needBar(value: number, label: string, icon: string): string {
+    const level = value < 30 ? 'low' : value < 60 ? 'mid' : 'high';
+    return `
+      <div class="need-row" title="${label}">
+        <span class="need-icon">${icon}</span>
+        <div class="need-track"><div class="need-fill ${level}" style="width:${value}%"></div></div>
+        <span class="need-val">${Math.round(value)}</span>
+      </div>`;
+  }
+
+  private shell(content: string): string {
+    const { coins, soundEnabled } = this.game.state;
+    const pet = this.game.getActivePet();
+    const room = ROOMS[this.game.state.activeRoom] ?? ROOMS.meadow!;
+    const nav: { id: PanelId; label: string; icon: string }[] = [
+      { id: 'home', label: 'Home', icon: '🏠' },
+      { id: 'care', label: 'Care', icon: '💝' },
+      { id: 'eggs', label: 'Eggs', icon: '🥚' },
+      { id: 'games', label: 'Play', icon: '🎮' },
+      { id: 'shop', label: 'Shop', icon: '🛒' },
+      { id: 'pets', label: 'Pets', icon: '🐾' },
+    ];
+
+    return `
+      <div class="app-shell" style="--room-gradient:${room.gradient}; --room-accent:${room.accent}">
+        <header class="topbar">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">🐾</span>
+            <div>
+              <h1 class="brand-name">CutePets</h1>
+              <p class="brand-tag">hatch · care · play</p>
+            </div>
+          </div>
+          <div class="top-actions">
+            <button class="chip coin-chip" title="Coins">${coins} 💰</button>
+            <button class="icon-btn" data-action="nav" data-panel="daily" title="Daily reward">🎁</button>
+            <button class="icon-btn" data-action="nav" data-panel="achievements" title="Achievements">🏆</button>
+            <button class="icon-btn" data-action="nav" data-panel="room" title="Room">🖼️</button>
+            <button class="icon-btn" data-action="toggle-sound" title="Sound">${soundEnabled ? '🔊' : '🔇'}</button>
+          </div>
+        </header>
+
+        <main class="stage">
+          ${content}
+        </main>
+
+        <nav class="bottom-nav" aria-label="Main">
+          ${nav
+            .map(
+              (n) => `
+            <button class="nav-btn ${this.panel === n.id ? 'active' : ''}" data-action="nav" data-panel="${n.id}">
+              <span class="nav-icon">${n.icon}</span>
+              <span class="nav-label">${n.label}</span>
+            </button>`,
+            )
+            .join('')}
+        </nav>
+
+        <div class="toasts" aria-live="polite">
+          ${this.game.toasts
+            .map((t) => `<div class="toast ${t.kind ?? 'info'}">${esc(t.message)}</div>`)
+            .join('')}
+        </div>
+
+        ${!this.game.state.tutorialDone ? this.tutorialOverlay(pet) : ''}
+      </div>`;
+  }
+
+  private tutorialOverlay(pet: Pet | null): string {
+    const hasEgg = this.game.state.eggs.length > 0;
+    const msg = !pet && hasEgg
+      ? 'Welcome! Tap your egg to hatch faster, then hatch when ready.'
+      : pet
+        ? 'Keep needs high with food, play, baths, and sleep. Earn coins in mini-games!'
+        : 'Buy an egg from the shop to start your adventure.';
+    return `
+      <div class="tutorial">
+        <div class="tutorial-card">
+          <h2>Welcome to CutePets</h2>
+          <p>${msg}</p>
+          <button class="btn primary" data-action="dismiss-tutorial">Let's go!</button>
+        </div>
+      </div>`;
+  }
+
+  private renderHome(): string {
+    const pet = this.game.getActivePet();
+    if (!pet) {
+      const egg = this.game.state.eggs[0];
+      if (egg) return this.renderEggsFocus(egg);
+      return `
+        <section class="panel home empty">
+          <div class="empty-state">
+            <div class="empty-art">🥚</div>
+            <h2>No pets yet</h2>
+            <p>Grab an egg from the shop and hatch your first friend.</p>
+            <button class="btn primary" data-action="nav" data-panel="shop">Visit Shop</button>
+          </div>
+        </section>`;
+    }
+
+    const mood = this.game.getMood(pet) as Mood;
+    const species = SPECIES[pet.species]!;
+    const nextStage =
+      pet.stage === 'baby'
+        ? STAGE_THRESHOLDS.child
+        : pet.stage === 'child'
+          ? STAGE_THRESHOLDS.adult
+          : null;
+
+    return `
+      <section class="panel home">
+        <div class="room-bg" aria-hidden="true">
+          <div class="room-floor"></div>
+          <div class="room-decor d1"></div>
+          <div class="room-decor d2"></div>
+        </div>
+        <div class="pet-stage">
+          <div class="pet-meta">
+            <button class="name-btn" data-action="rename" title="Rename">
+              <span class="pet-name">${esc(pet.name)}</span>
+              <span class="edit-hint">✎</span>
+            </button>
+            <div class="pet-sub">
+              <span class="pill">${species.name}</span>
+              <span class="pill stage">${pet.stage}</span>
+              <span class="pill mood">${mood}</span>
+            </div>
+          </div>
+          <div class="pet-visual ${pet.isSleeping ? 'sleeping' : 'idle'} mood-${mood}">
+            ${renderPetSvg(pet.species, pet.stage, mood, 240)}
+          </div>
+          ${
+            nextStage
+              ? `<div class="growth">
+                   <span>Growth</span>
+                   <div class="need-track growth-track"><div class="need-fill high" style="width:${Math.min(100, (pet.carePoints / nextStage) * 100)}%"></div></div>
+                 </div>`
+              : `<div class="growth grown">Fully grown ✨</div>`
+          }
+          <div class="needs-panel">
+            ${NEED_META.map((n) => this.needBar(pet.needs[n.key], n.label, n.icon)).join('')}
+          </div>
+          <div class="quick-actions">
+            <button class="btn soft" data-action="nav" data-panel="care">Care</button>
+            <button class="btn soft" data-action="bathe">Bathe</button>
+            <button class="btn soft" data-action="sleep">${pet.isSleeping ? 'Wake' : 'Sleep'}</button>
+            <button class="btn primary" data-action="nav" data-panel="games">Play</button>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  private renderEggsFocus(egg: Egg): string {
+    return `
+      <section class="panel home">
+        <div class="room-bg" aria-hidden="true"><div class="room-floor"></div></div>
+        <div class="pet-stage hatch-focus">
+          <h2 class="focus-title">Your egg is waiting</h2>
+          <p class="focus-sub">Tap to speed up hatching</p>
+          ${this.eggCard(egg, true)}
+          <button class="btn soft" data-action="nav" data-panel="eggs">All eggs</button>
+        </div>
+      </section>`;
+  }
+
+  private eggCard(egg: Egg, large = false): string {
+    const def = EGGS[egg.type]!;
+    const ready = this.game.isEggReady(egg);
+    const prog = Math.round(this.game.eggProgress(egg) * 100);
+    const remaining = egg.hatchAt - Date.now();
+    return `
+      <div class="egg-card ${large ? 'large' : ''} ${ready ? 'ready' : ''}">
+        <button class="egg-tap" data-egg-tap="${egg.id}" ${ready ? 'disabled' : ''}>
+          ${renderEggSvg(def.colors, !ready, large ? 140 : 96)}
+        </button>
+        <div class="egg-info">
+          <strong>${def.name}</strong>
+          <div class="need-track"><div class="need-fill high" style="width:${prog}%"></div></div>
+          <p class="muted">${ready ? 'Ready to hatch!' : `${formatRemaining(remaining)} · taps ${egg.taps}/${egg.tapsNeeded}`}</p>
+          ${
+            ready
+              ? `<button class="btn primary" data-action="hatch" data-id="${egg.id}">Hatch!</button>`
+              : `<p class="tiny">Keep tapping…</p>`
+          }
+        </div>
+      </div>`;
+  }
+
+  private renderEggs(): string {
+    const eggs = this.game.state.eggs;
+    return `
+      <section class="panel scroll">
+        <header class="panel-head">
+          <h2>Eggs</h2>
+          <p>Timers run in real time — even while you're away. Tap to hurry!</p>
+        </header>
+        <div class="egg-list">
+          ${
+            eggs.length
+              ? eggs.map((e) => this.eggCard(e)).join('')
+              : `<div class="empty-state compact"><p>No eggs incubating.</p><button class="btn primary" data-action="nav" data-panel="shop">Buy an egg</button></div>`
+          }
+        </div>
+      </section>`;
+  }
+
+  private renderCare(): string {
+    const pet = this.game.getActivePet();
+    if (!pet) {
+      return `<section class="panel scroll"><div class="empty-state"><p>Hatch a pet first.</p></div></section>`;
+    }
+    const foods = SHOP_ITEMS.filter((i) => i.category === 'food');
+    const toys = SHOP_ITEMS.filter((i) => i.category === 'toy');
+    const meds = SHOP_ITEMS.filter((i) => i.category === 'medicine');
+
+    const itemBtn = (item: ShopItem) => {
+      const qty = this.game.inventoryQty(item.id);
+      return `
+        <button class="inv-item ${qty ? '' : 'empty'}" data-action="use-item" data-id="${item.id}" ${qty ? '' : 'disabled'}>
+          <span class="inv-icon">${item.icon}</span>
+          <span class="inv-name">${item.name}</span>
+          <span class="inv-qty">×${qty}</span>
+          <span class="inv-desc">${item.description}</span>
+        </button>`;
+    };
+
+    return `
+      <section class="panel scroll">
+        <header class="panel-head">
+          <h2>Care for ${esc(pet.name)}</h2>
+          <p>${pet.isSleeping ? 'Sleeping — wake them to care.' : SPECIES[pet.species]!.personality}</p>
+        </header>
+        <div class="care-actions">
+          <button class="btn soft wide" data-action="bathe">🛁 Bathe (+clean)</button>
+          <button class="btn soft wide" data-action="sleep">${pet.isSleeping ? '☀️ Wake up' : '😴 Put to sleep'}</button>
+        </div>
+        <h3 class="section-label">Food</h3>
+        <div class="inv-grid">${foods.map(itemBtn).join('')}</div>
+        <h3 class="section-label">Toys</h3>
+        <div class="inv-grid">${toys.map(itemBtn).join('')}</div>
+        <h3 class="section-label">Medicine</h3>
+        <div class="inv-grid">${meds.map(itemBtn).join('')}</div>
+        <p class="muted center tiny">Out of items? Visit the shop.</p>
+      </section>`;
+  }
+
+  private renderShop(): string {
+    const tabs: { id: typeof this.shopTab; label: string }[] = [
+      { id: 'food', label: 'Food' },
+      { id: 'toy', label: 'Toys' },
+      { id: 'medicine', label: 'Meds' },
+      { id: 'decor', label: 'Rooms' },
+      { id: 'egg', label: 'Eggs' },
+    ];
+    const items = SHOP_ITEMS.filter((i) => i.category === this.shopTab);
+    return `
+      <section class="panel scroll">
+        <header class="panel-head">
+          <h2>Shop</h2>
+          <p>Spend coins on treats, toys, rooms & eggs</p>
+        </header>
+        <div class="tabs">
+          ${tabs
+            .map(
+              (t) =>
+                `<button class="tab ${this.shopTab === t.id ? 'active' : ''}" data-action="shop-tab" data-tab="${t.id}">${t.label}</button>`,
+            )
+            .join('')}
+        </div>
+        <div class="shop-grid">
+          ${items
+            .map((item) => {
+              const owned =
+                (item.category === 'decor' &&
+                  item.roomId &&
+                  this.game.state.ownedDecor.includes(item.roomId)) ||
+                false;
+              const canAfford = this.game.state.coins >= item.price;
+              return `
+                <article class="shop-card ${owned ? 'owned' : ''}">
+                  <div class="shop-icon">${item.icon}</div>
+                  <div class="shop-body">
+                    <strong>${item.name}</strong>
+                    <p>${item.description}</p>
+                    <div class="shop-row">
+                      <span class="price">${item.price}💰</span>
+                      ${
+                        owned
+                          ? `<span class="owned-tag">Owned</span>`
+                          : `<button class="btn primary tiny-btn" data-action="buy" data-id="${item.id}" ${canAfford ? '' : 'disabled'}>Buy</button>`
+                      }
+                    </div>
+                  </div>
+                </article>`;
+            })
+            .join('')}
+        </div>
+      </section>`;
+  }
+
+  private renderGames(): string {
+    if (this.activeGame) {
+      const def = MINI_GAMES.find((g) => g.id === this.activeGame)!;
+      return `
+        <section class="panel scroll">
+          <header class="panel-head row">
+            <div>
+              <h2>${def.icon} ${def.name}</h2>
+              <p>${def.description}</p>
+            </div>
+            <button class="btn soft" data-action="close-game">Close</button>
+          </header>
+          <div id="minigame-root" class="minigame-root"></div>
+        </section>`;
+    }
+    return `
+      <section class="panel scroll">
+        <header class="panel-head">
+          <h2>Mini-Games</h2>
+          <p>Play to earn coins for your pets</p>
+        </header>
+        <div class="game-list">
+          ${MINI_GAMES.map(
+            (g) => `
+            <button class="game-card" data-action="play-game" data-id="${g.id}">
+              <span class="game-icon">${g.icon}</span>
+              <span>
+                <strong>${g.name}</strong>
+                <span class="muted">${g.description}</span>
+              </span>
+              <span class="chevron">›</span>
+            </button>`,
+          ).join('')}
+        </div>
+      </section>`;
+  }
+
+  private renderPets(): string {
+    const { pets, activePetId } = this.game.state;
+    return `
+      <section class="panel scroll">
+        <header class="panel-head">
+          <h2>Your Pets</h2>
+          <p>${pets.length} companion${pets.length === 1 ? '' : 's'}</p>
+        </header>
+        <div class="pets-grid">
+          ${
+            pets.length
+              ? pets
+                  .map((p) => {
+                    const mood = this.game.getMood(p) as Mood;
+                    const sp = SPECIES[p.species]!;
+                    return `
+                    <button class="pet-card ${p.id === activePetId ? 'active' : ''}" data-action="select-pet" data-id="${p.id}">
+                      <div class="pet-card-art">${renderPetSvg(p.species, p.stage, mood, 100)}</div>
+                      <strong>${esc(p.name)}</strong>
+                      <span class="muted">${sp.name} · ${p.stage}</span>
+                    </button>`;
+                  })
+                  .join('')
+              : `<div class="empty-state compact"><p>No pets yet — hatch an egg!</p></div>`
+          }
+        </div>
+        <div class="danger-zone">
+          <button class="btn soft danger" data-action="reset">Reset save</button>
+        </div>
+      </section>`;
+  }
+
+  private renderRoom(): string {
+    return `
+      <section class="panel scroll">
+        <header class="panel-head">
+          <h2>Room</h2>
+          <p>Pick a background for your pet's home</p>
+        </header>
+        <div class="room-grid">
+          ${Object.values(ROOMS)
+            .map((r) => {
+              const owned = this.game.state.ownedDecor.includes(r.id);
+              const active = this.game.state.activeRoom === r.id;
+              return `
+                <button class="room-card ${active ? 'active' : ''} ${owned ? '' : 'locked'}"
+                  data-action="${owned ? 'set-room' : 'nav'}"
+                  data-id="${owned ? r.id : ''}"
+                  data-panel="${owned ? '' : 'shop'}"
+                  style="--preview:${r.gradient}">
+                  <div class="room-preview"></div>
+                  <strong>${r.name}</strong>
+                  <span class="muted">${owned ? (active ? 'Active' : 'Owned') : `🔒 ${r.price}💰`}</span>
+                </button>`;
+            })
+            .join('')}
+        </div>
+      </section>`;
+  }
+
+  private renderDaily(): string {
+    const { streak } = this.game.state.daily;
+    const can = this.game.canClaimDaily();
+    const next = Math.min(20 + (can ? streak + 1 : streak) * 10, 120);
+    return `
+      <section class="panel scroll">
+        <header class="panel-head">
+          <h2>Daily Reward</h2>
+          <p>Come back every day to build your streak</p>
+        </header>
+        <div class="daily-card">
+          <div class="daily-streak">🔥 ${streak} day streak</div>
+          <p>Today's reward: <strong>${can ? next : '—'}</strong> coins</p>
+          <button class="btn primary" data-action="daily" ${can ? '' : 'disabled'}>
+            ${can ? 'Claim reward' : 'Come back tomorrow'}
+          </button>
+        </div>
+      </section>`;
+  }
+
+  private renderAchievements(): string {
+    return `
+      <section class="panel scroll">
+        <header class="panel-head">
+          <h2>Achievements</h2>
+          <p>Unlock rewards as you play</p>
+        </header>
+        <div class="ach-list">
+          ${ACHIEVEMENTS.map((a) => {
+            const done = !!this.game.state.achievements[a.id];
+            return `
+              <div class="ach-card ${done ? 'done' : ''}">
+                <span class="ach-icon">${a.icon}</span>
+                <div>
+                  <strong>${a.name}</strong>
+                  <p class="muted">${a.description}</p>
+                </div>
+                <span class="ach-reward">${done ? '✓' : `+${a.reward}`}</span>
+              </div>`;
+          }).join('')}
+        </div>
+      </section>`;
+  }
+
+  render(): void {
+    let body = '';
+    switch (this.panel) {
+      case 'home':
+        body = this.renderHome();
+        break;
+      case 'care':
+        body = this.renderCare();
+        break;
+      case 'shop':
+        body = this.renderShop();
+        break;
+      case 'games':
+        body = this.renderGames();
+        break;
+      case 'eggs':
+        body = this.renderEggs();
+        break;
+      case 'pets':
+        body = this.renderPets();
+        break;
+      case 'room':
+        body = this.renderRoom();
+        break;
+      case 'daily':
+        body = this.renderDaily();
+        break;
+      case 'achievements':
+        body = this.renderAchievements();
+        break;
+      default:
+        body = this.renderHome();
+    }
+
+    const wasGame = this.activeGame && this.cleanupGame;
+    this.root.innerHTML = this.shell(body);
+
+    if (this.activeGame && this.panel === 'games') {
+      const mount = this.root.querySelector('#minigame-root') as HTMLElement | null;
+      if (mount && !wasGame) {
+        this.cleanupGame = mountMiniGame(this.activeGame, mount, (result) => {
+          this.game.recordGamePlayed();
+          this.game.addCoins(result.coins, result.message);
+          sfx.win(this.sound());
+          this.closeGame();
+          this.render();
+        });
+      }
+    }
+  }
+}

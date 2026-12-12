@@ -1,0 +1,579 @@
+import {
+  ACHIEVEMENTS,
+  EGGS,
+  NEED_DECAY_PER_HOUR,
+  PET_NAMES,
+  ROOMS,
+  SHOP_ITEMS,
+  SPECIES,
+  STAGE_THRESHOLDS,
+  dayKey,
+} from './data';
+import { loadGame, resetGame, saveGame } from './save';
+import type {
+  Egg,
+  EggTypeId,
+  GameState,
+  Mood,
+  NeedKey,
+  Needs,
+  Pet,
+  SpeciesId,
+  Stage,
+} from './types';
+
+export type Toast = { id: string; message: string; kind?: 'info' | 'success' | 'warn' };
+export type Listener = () => void;
+
+function clamp(n: number, min = 0, max = 100): number {
+  return Math.max(min, Math.min(max, n));
+}
+
+function pick<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)]!;
+}
+
+function randomName(used: string[]): string {
+  const available = PET_NAMES.filter((n) => !used.includes(n));
+  return available.length ? pick(available) : `Pet${Math.floor(Math.random() * 999)}`;
+}
+
+function defaultNeeds(): Needs {
+  return {
+    hunger: 80,
+    happiness: 85,
+    cleanliness: 90,
+    energy: 90,
+    health: 100,
+  };
+}
+
+export class GameEngine {
+  state: GameState;
+  toasts: Toast[] = [];
+  private listeners = new Set<Listener>();
+  private saveTimer: number | null = null;
+
+  constructor() {
+    this.state = loadGame();
+    this.applyOfflineDecay();
+    this.checkAchievements(false);
+    this.persist();
+  }
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit(): void {
+    for (const fn of this.listeners) fn();
+  }
+
+  private persist(): void {
+    this.state.lastTick = Date.now();
+    saveGame(this.state);
+    if (this.saveTimer) window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => saveGame(this.state), 200);
+  }
+
+  private mutate(fn: () => void, toast?: string, kind: Toast['kind'] = 'info'): void {
+    fn();
+    this.checkAchievements(true);
+    this.persist();
+    if (toast) this.pushToast(toast, kind);
+    this.emit();
+  }
+
+  pushToast(message: string, kind: Toast['kind'] = 'info'): void {
+    const id = crypto.randomUUID();
+    this.toasts = [...this.toasts.slice(-4), { id, message, kind }];
+    this.emit();
+    window.setTimeout(() => {
+      this.toasts = this.toasts.filter((t) => t.id !== id);
+      this.emit();
+    }, 2800);
+  }
+
+  getActivePet(): Pet | null {
+    const { pets, activePetId } = this.state;
+    if (!pets.length) return null;
+    return pets.find((p) => p.id === activePetId) ?? pets[0] ?? null;
+  }
+
+  getMood(pet: Pet): Mood {
+    if (pet.isSleeping) return 'sleeping';
+    if (pet.needs.health < 35) return 'sick';
+    const avg =
+      (pet.needs.hunger +
+        pet.needs.happiness +
+        pet.needs.cleanliness +
+        pet.needs.energy +
+        pet.needs.health) /
+      5;
+    if (avg >= 85) return 'ecstatic';
+    if (avg >= 65) return 'happy';
+    if (avg >= 45) return 'okay';
+    return 'sad';
+  }
+
+  private applyOfflineDecay(): void {
+    const now = Date.now();
+    const elapsedMs = Math.max(0, now - this.state.lastTick);
+    const hours = elapsedMs / 3_600_000;
+    if (hours <= 0) return;
+
+    this.state.pets = this.state.pets.map((pet) => this.decayPet(pet, hours, now));
+    this.state.lastTick = now;
+  }
+
+  private decayPet(pet: Pet, hours: number, now: number): Pet {
+    if (pet.isSleeping && pet.sleepUntil && now >= pet.sleepUntil) {
+      pet = {
+        ...pet,
+        isSleeping: false,
+        sleepUntil: null,
+        needs: {
+          ...pet.needs,
+          energy: clamp(pet.needs.energy + 55),
+          happiness: clamp(pet.needs.happiness + 8),
+        },
+      };
+    }
+
+    if (pet.isSleeping) {
+      // Sleeping: energy recovers, other needs decay slower
+      const energyGain = 20 * hours;
+      return {
+        ...pet,
+        needs: {
+          ...pet.needs,
+          energy: clamp(pet.needs.energy + energyGain),
+          hunger: clamp(pet.needs.hunger - NEED_DECAY_PER_HOUR.hunger! * hours * 0.4),
+          happiness: clamp(pet.needs.happiness - NEED_DECAY_PER_HOUR.happiness! * hours * 0.3),
+          cleanliness: clamp(
+            pet.needs.cleanliness - NEED_DECAY_PER_HOUR.cleanliness! * hours * 0.2,
+          ),
+        },
+      };
+    }
+
+    const needs = { ...pet.needs };
+    (Object.keys(NEED_DECAY_PER_HOUR) as NeedKey[]).forEach((key) => {
+      if (key === 'health') return;
+      needs[key] = clamp(needs[key] - NEED_DECAY_PER_HOUR[key]! * hours);
+    });
+
+    // Health suffers when other needs are critically low
+    let healthHit = 0;
+    if (needs.hunger < 20) healthHit += 4 * hours;
+    if (needs.happiness < 20) healthHit += 3 * hours;
+    if (needs.cleanliness < 15) healthHit += 3 * hours;
+    if (needs.energy < 10) healthHit += 2 * hours;
+    needs.health = clamp(needs.health - healthHit);
+
+    return { ...pet, needs };
+  }
+
+  tick(): void {
+    const now = Date.now();
+    const dtHours = Math.max(0, (now - this.state.lastTick) / 3_600_000);
+    // Apply micro-decay for live play (at least every ~1s when tab open)
+    if (dtHours > 0.0002) {
+      this.state.pets = this.state.pets.map((pet) => this.decayPet(pet, dtHours, now));
+      this.state.lastTick = now;
+      this.autoHatchReadyEggs();
+      this.checkAchievements(true);
+      this.persist();
+      this.emit();
+    } else {
+      this.autoHatchReadyEggs();
+    }
+  }
+
+  private autoHatchReadyEggs(): void {
+    const now = Date.now();
+    const ready = this.state.eggs.filter((e) => now >= e.hatchAt || e.taps >= e.tapsNeeded);
+    // Don't auto-hatch — player taps hatch button; but mark ready via UI.
+    // Keep eggs until player hatches.
+    void ready;
+  }
+
+  eggProgress(egg: Egg): number {
+    const now = Date.now();
+    const timeProg = Math.min(1, (now - egg.startedAt) / (egg.hatchAt - egg.startedAt));
+    const tapProg = egg.taps / egg.tapsNeeded;
+    return Math.min(1, Math.max(timeProg, tapProg));
+  }
+
+  isEggReady(egg: Egg): boolean {
+    return Date.now() >= egg.hatchAt || egg.taps >= egg.tapsNeeded;
+  }
+
+  tapEgg(eggId: string): void {
+    this.mutate(() => {
+      const egg = this.state.eggs.find((e) => e.id === eggId);
+      if (!egg || this.isEggReady(egg)) return;
+      egg.taps += 1;
+      // Each tap shaves a bit of hatch time
+      const shave = (egg.hatchAt - egg.startedAt) * 0.012;
+      egg.hatchAt = Math.max(Date.now(), egg.hatchAt - shave);
+    });
+  }
+
+  hatchEgg(eggId: string): Pet | null {
+    let hatched: Pet | null = null;
+    this.mutate(
+      () => {
+        const idx = this.state.eggs.findIndex((e) => e.id === eggId);
+        if (idx < 0) return;
+        const egg = this.state.eggs[idx]!;
+        if (!this.isEggReady(egg)) return;
+
+        const def = EGGS[egg.type]!;
+        const species = pick(def.species) as SpeciesId;
+        const usedNames = this.state.pets.map((p) => p.name);
+        const pet: Pet = {
+          id: crypto.randomUUID(),
+          name: randomName(usedNames),
+          species,
+          stage: 'baby',
+          bornAt: Date.now(),
+          carePoints: 0,
+          needs: defaultNeeds(),
+          isSleeping: false,
+          sleepUntil: null,
+          lastFedAt: Date.now(),
+          eggType: egg.type,
+        };
+        this.state.eggs.splice(idx, 1);
+        this.state.pets.push(pet);
+        this.state.activePetId = pet.id;
+        this.state.stats.eggsHatched += 1;
+        hatched = pet;
+      },
+      undefined,
+    );
+    if (hatched) {
+      const p = hatched as Pet;
+      const sp = SPECIES[p.species]!;
+      this.pushToast(`${p.name} the ${sp.name} hatched!`, 'success');
+    }
+    return hatched;
+  }
+
+  setActivePet(petId: string): void {
+    this.mutate(() => {
+      if (this.state.pets.some((p) => p.id === petId)) {
+        this.state.activePetId = petId;
+      }
+    });
+  }
+
+  renamePet(petId: string, name: string): void {
+    const cleaned = name.trim().slice(0, 16);
+    if (!cleaned) return;
+    this.mutate(() => {
+      const pet = this.state.pets.find((p) => p.id === petId);
+      if (pet) pet.name = cleaned;
+    }, `${cleaned} named!`, 'success');
+  }
+
+  private updatePet(petId: string, updater: (p: Pet) => Pet): void {
+    this.state.pets = this.state.pets.map((p) => (p.id === petId ? updater(p) : p));
+  }
+
+  private addCarePoints(pet: Pet, amount: number): Pet {
+    let carePoints = pet.carePoints + amount;
+    let stage: Stage = pet.stage;
+    let leveled = false;
+    if (stage === 'baby' && carePoints >= STAGE_THRESHOLDS.child) {
+      stage = 'child';
+      leveled = true;
+    }
+    if (stage === 'child' && carePoints >= STAGE_THRESHOLDS.adult) {
+      stage = 'adult';
+      leveled = true;
+      this.state.stats.petsRaisedToAdult += 1;
+    }
+    if (leveled) {
+      queueMicrotask(() =>
+        this.pushToast(`${pet.name} grew into a ${stage}!`, 'success'),
+      );
+    }
+    return { ...pet, carePoints, stage };
+  }
+
+  private applyNeeds(pet: Pet, effect: Partial<Needs>): Pet {
+    const needs = { ...pet.needs };
+    (Object.keys(effect) as NeedKey[]).forEach((k) => {
+      const delta = effect[k];
+      if (typeof delta === 'number') needs[k] = clamp(needs[k] + delta);
+    });
+    return { ...pet, needs };
+  }
+
+  inventoryQty(itemId: string): number {
+    return this.state.inventory.find((i) => i.id === itemId)?.qty ?? 0;
+  }
+
+  private consumeItem(itemId: string): boolean {
+    const item = this.state.inventory.find((i) => i.id === itemId);
+    if (!item || item.qty <= 0) return false;
+    item.qty -= 1;
+    if (item.qty <= 0) {
+      this.state.inventory = this.state.inventory.filter((i) => i.id !== itemId);
+    }
+    return true;
+  }
+
+  private addItem(itemId: string, qty = 1): void {
+    const existing = this.state.inventory.find((i) => i.id === itemId);
+    if (existing) existing.qty += qty;
+    else this.state.inventory.push({ id: itemId, qty });
+  }
+
+  useItem(itemId: string): boolean {
+    const pet = this.getActivePet();
+    const def = SHOP_ITEMS.find((i) => i.id === itemId);
+    if (!pet || !def || !def.effect) return false;
+    if (pet.isSleeping) {
+      this.pushToast(`${pet.name} is sleeping…`, 'warn');
+      return false;
+    }
+    if (this.inventoryQty(itemId) <= 0) {
+      this.pushToast('None left — visit the shop!', 'warn');
+      return false;
+    }
+
+    this.mutate(
+      () => {
+        if (!this.consumeItem(itemId)) return;
+        this.updatePet(pet.id, (p) => {
+          let next = this.applyNeeds(p, def.effect!);
+          if (def.category === 'food') {
+            this.state.stats.totalFed += 1;
+            next = { ...next, lastFedAt: Date.now() };
+            next = this.addCarePoints(next, 3);
+          } else if (def.category === 'toy') {
+            next = this.addCarePoints(next, 4);
+          } else if (def.category === 'medicine') {
+            this.state.stats.medicineUsed += 1;
+            next = this.addCarePoints(next, 2);
+          }
+          return next;
+        });
+      },
+      `Used ${def.name}`,
+      'success',
+    );
+    return true;
+  }
+
+  bathe(): boolean {
+    const pet = this.getActivePet();
+    if (!pet) return false;
+    if (pet.isSleeping) {
+      this.pushToast(`${pet.name} is sleeping…`, 'warn');
+      return false;
+    }
+    this.mutate(
+      () => {
+        this.state.stats.bathsGiven += 1;
+        this.updatePet(pet.id, (p) =>
+          this.addCarePoints(
+            this.applyNeeds(p, { cleanliness: 45, happiness: 8, energy: -5 }),
+            3,
+          ),
+        );
+      },
+      `${pet.name} is squeaky clean!`,
+      'success',
+    );
+    return true;
+  }
+
+  putToSleep(): boolean {
+    const pet = this.getActivePet();
+    if (!pet) return false;
+    if (pet.isSleeping) {
+      this.mutate(() => {
+        this.updatePet(pet.id, (p) => ({
+          ...p,
+          isSleeping: false,
+          sleepUntil: null,
+          needs: {
+            ...p.needs,
+            energy: clamp(p.needs.energy + 20),
+          },
+        }));
+      }, `${pet.name} woke up!`);
+      return true;
+    }
+    if (pet.needs.energy > 70) {
+      this.pushToast(`${pet.name} isn't sleepy yet`, 'warn');
+      return false;
+    }
+    this.mutate(
+      () => {
+        this.updatePet(pet.id, (p) =>
+          this.addCarePoints(
+            {
+              ...p,
+              isSleeping: true,
+              sleepUntil: Date.now() + 45_000,
+            },
+            2,
+          ),
+        );
+      },
+      `${pet.name} is napping…`,
+      'success',
+    );
+    return true;
+  }
+
+  buyItem(itemId: string): boolean {
+    const def = SHOP_ITEMS.find((i) => i.id === itemId);
+    if (!def) return false;
+    if (this.state.coins < def.price) {
+      this.pushToast('Not enough coins!', 'warn');
+      return false;
+    }
+
+    if (def.category === 'decor' && def.roomId) {
+      if (this.state.ownedDecor.includes(def.roomId)) {
+        this.pushToast('Already owned!', 'warn');
+        return false;
+      }
+      this.mutate(
+        () => {
+          this.state.coins -= def.price;
+          this.state.ownedDecor.push(def.roomId!);
+        },
+        `Unlocked ${def.name}!`,
+        'success',
+      );
+      return true;
+    }
+
+    if (def.category === 'egg' && def.eggType) {
+      this.mutate(
+        () => {
+          this.state.coins -= def.price;
+          this.startEgg(def.eggType!);
+        },
+        `Bought ${def.name}!`,
+        'success',
+      );
+      return true;
+    }
+
+    this.mutate(
+      () => {
+        this.state.coins -= def.price;
+        this.addItem(def.id, 1);
+      },
+      `Bought ${def.name}`,
+      'success',
+    );
+    return true;
+  }
+
+  startEgg(type: EggTypeId): void {
+    const def = EGGS[type]!;
+    const now = Date.now();
+    this.state.eggs.push({
+      id: crypto.randomUUID(),
+      type,
+      startedAt: now,
+      hatchAt: now + def.hatchMs,
+      taps: 0,
+      tapsNeeded: def.tapsNeeded,
+    });
+  }
+
+  setRoom(roomId: string): void {
+    if (!this.state.ownedDecor.includes(roomId)) {
+      this.pushToast('Unlock this room in the shop', 'warn');
+      return;
+    }
+    this.mutate(() => {
+      this.state.activeRoom = roomId;
+    }, `Room: ${ROOMS[roomId]?.name ?? roomId}`);
+  }
+
+  addCoins(amount: number, reason?: string): void {
+    this.mutate(() => {
+      this.state.coins += amount;
+      this.state.stats.coinsEarned += amount;
+    }, reason ? `+${amount} coins — ${reason}` : `+${amount} coins`, 'success');
+  }
+
+  recordGamePlayed(): void {
+    this.state.stats.gamesPlayed += 1;
+    this.checkAchievements(true);
+    this.persist();
+  }
+
+  canClaimDaily(): boolean {
+    return this.state.daily.lastClaimDay !== dayKey();
+  }
+
+  claimDaily(): number {
+    if (!this.canClaimDaily()) {
+      this.pushToast('Already claimed today!', 'warn');
+      return 0;
+    }
+    const today = dayKey();
+    const yesterday = dayKey(new Date(Date.now() - 86_400_000));
+    let streak = this.state.daily.streak;
+    if (this.state.daily.lastClaimDay === yesterday) streak += 1;
+    else streak = 1;
+
+    const reward = Math.min(20 + streak * 10, 120);
+    this.mutate(
+      () => {
+        this.state.daily = { lastClaimDay: today, streak };
+        this.state.coins += reward;
+        this.state.stats.coinsEarned += reward;
+      },
+      `Day ${streak} reward: +${reward} coins!`,
+      'success',
+    );
+    return reward;
+  }
+
+  toggleSound(): void {
+    this.mutate(() => {
+      this.state.soundEnabled = !this.state.soundEnabled;
+    });
+  }
+
+  finishTutorial(): void {
+    this.mutate(() => {
+      this.state.tutorialDone = true;
+    });
+  }
+
+  private checkAchievements(award: boolean): void {
+    for (const ach of ACHIEVEMENTS) {
+      if (this.state.achievements[ach.id]) continue;
+      if (ach.check(this.state)) {
+        this.state.achievements[ach.id] = true;
+        if (award && !this.state.claimedAchievements.includes(ach.id)) {
+          this.state.claimedAchievements.push(ach.id);
+          this.state.coins += ach.reward;
+          this.state.stats.coinsEarned += ach.reward;
+          this.pushToast(`Achievement: ${ach.name} (+${ach.reward}💰)`, 'success');
+        }
+      }
+    }
+  }
+
+  reset(): void {
+    this.state = resetGame();
+    this.pushToast('Save reset — fresh start!', 'info');
+    this.emit();
+  }
+}
