@@ -285,12 +285,13 @@ function drago(mood: Mood, stage: Stage): string {
   const belly = '#e8f8ee';
   const wingMem = '#8fd4b0';
   const uid = `d${Math.random().toString(36).slice(2, 8)}`;
+  // One smooth smile curve — no fang tips (those read as mouth dents)
   const mouth =
     mood === 'sad' || mood === 'sick'
       ? `<path d="M-5 12 L0 10.5 L5 12" fill="none" stroke="#2a4034" stroke-width="1.5" stroke-linecap="round"/>`
       : mood === 'ecstatic'
-        ? `<path d="M-6 11 Q0 16 6 11" fill="none" stroke="#2a4034" stroke-width="1.6" stroke-linecap="round"/>`
-        : `<path d="M-5 11.5 Q0 14.5 5 11.5" fill="none" stroke="#2a4034" stroke-width="1.55" stroke-linecap="round"/>`;
+        ? `<path d="M-6 11.5 Q0 15.5 6 11.5" fill="none" stroke="#2a4034" stroke-width="1.6" stroke-linecap="round"/>`
+        : `<path d="M-5 11.5 Q0 14 5 11.5" fill="none" stroke="#2a4034" stroke-width="1.55" stroke-linecap="round"/>`;
 
   return `
     <g class="pet-figure stage-${stage}">
@@ -381,15 +382,8 @@ function drago(mood: Mood, stage: Stage): string {
       <!-- nostrils -->
       <ellipse cx="-4" cy="5" rx="2.2" ry="1.6" fill="#2a4034" opacity="0.55"/>
       <ellipse cx="4" cy="5" rx="2.2" ry="1.6" fill="#2a4034" opacity="0.55"/>
-      <!-- single mouth -->
+      <!-- single smooth mouth -->
       ${mouth}
-      <!-- tiny cute fang tips when happy -->
-      ${
-        mood === 'ecstatic' || mood === 'happy'
-          ? `<path d="M-3.5 12 L-2.5 15 L-1.5 12 Z" fill="#fff" opacity="0.9"/>
-             <path d="M1.5 12 L2.5 15 L3.5 12 Z" fill="#fff" opacity="0.9"/>`
-          : ''
-      }
 
       <!-- soft chin scales -->
       <circle cx="-16" cy="10" r="3.2" fill="${c.secondary}" opacity="0.75"/>
