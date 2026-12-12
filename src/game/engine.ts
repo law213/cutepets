@@ -941,7 +941,7 @@ export class GameEngine {
           ),
         );
       },
-      `${pet.name} used the toilet — wash those paws!`,
+      `${pet.name} finished — please wash your hands!`,
       'warn',
     );
     return true;
