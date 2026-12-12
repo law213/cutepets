@@ -63,7 +63,7 @@ export const HUNGER_THOUGHTS: Record<string, string> = {
 
 export const SCOOPER_ID = 'tool_scooper';
 export const TOWEL_ID = 'tool_towel';
-/** Wait this long after a bath before a wet pet shakes water everywhere. */
+/** @deprecated Timed shake-dry removed — towel when the player is ready. */
 export const SHAKE_DRY_MS = 9_000;
 /** Happiness/health hit when someone slips on a puddle. */
 export const SLIP_HAPPINESS_HIT = 14;

@@ -9,7 +9,6 @@ import {
   FURNITURE,
   HUNGER_THOUGHTS,
   ROOMS,
-  SHAKE_DRY_MS,
   SHOP_ITEMS,
   STAGE_THRESHOLDS,
   getPetCodex,
@@ -23,9 +22,16 @@ import { MINI_GAMES, mountMiniGame, type MiniGameId } from '../minigames/games';
 
 type WalkState = { x: number; y: number; vx: number; facing: 1 | -1; bob: number };
 
-type BathOverlay = 'none' | 'sink-menu' | 'wash-hands' | 'brush-teeth' | 'toilet';
+type BathOverlay =
+  | 'none'
+  | 'sink-menu'
+  | 'wash-hands'
+  | 'brush-teeth'
+  | 'toilet'
+  | 'tub-scrub';
 type WashPhase = 'soap' | 'scrub' | 'rinse' | 'dry' | 'done';
 type ToiletPhase = 'sit' | 'going' | 'prompt';
+type TubPhase = 'soak' | 'scrub' | 'done';
 type BrushPhase = 'paste' | 'brush' | 'done';
 
 const NEED_META: { key: keyof Pet['needs']; label: string; icon: string }[] = [
@@ -68,6 +74,9 @@ export class App {
   private toiletPhase: ToiletPhase = 'sit';
   private toiletPetId: string | null = null;
   private toiletTimer = 0;
+  private tubPhase: TubPhase = 'soak';
+  private tubProgress = 0;
+  private tubPetId: string | null = null;
   private brushPhase: BrushPhase = 'paste';
   private brushProgress = 0;
   private pasteApplied = false;
@@ -202,6 +211,11 @@ export class App {
       this.scrubHands(8);
       return;
     }
+    const tubScrub = (e.target as HTMLElement).closest('[data-action="scrub-tub"]') as HTMLElement | null;
+    if (tubScrub && this.bathOverlay === 'tub-scrub' && this.tubPhase === 'scrub') {
+      this.scrubTub(7);
+      return;
+    }
     const brush = (e.target as HTMLElement).closest('[data-action="scrub-teeth"]') as HTMLElement | null;
     if (brush && this.bathOverlay === 'brush-teeth' && this.brushPhase === 'brush') {
       this.scrubTeeth(10);
@@ -226,6 +240,11 @@ export class App {
       (this.washPhase === 'scrub' || this.washPhase === 'rinse')
     ) {
       this.scrubHands(1.6);
+      return;
+    }
+    const tubScrub = (pe.target as HTMLElement).closest('[data-action="scrub-tub"]');
+    if (tubScrub && this.bathOverlay === 'tub-scrub' && this.tubPhase === 'scrub') {
+      this.scrubTub(1.5);
       return;
     }
     const brush = (pe.target as HTMLElement).closest('[data-action="scrub-teeth"]');
@@ -302,6 +321,44 @@ export class App {
     }
   }
 
+  private scrubTub(amount: number) {
+    if (this.bathOverlay !== 'tub-scrub' || this.tubPhase !== 'scrub') return;
+    this.tubProgress = Math.min(100, this.tubProgress + amount);
+    this.patchBathroomHud();
+    if (this.tubProgress >= 100) {
+      this.tubPhase = 'done';
+      const id = this.tubPetId;
+      if (id && this.game.bathe(id)) {
+        sfx.clean(this.sound());
+        this.lastWetSnapshot.set(id, true);
+        this.game.spawnBathPuddles(id, 2);
+      }
+      this.render();
+      window.setTimeout(() => {
+        this.resetTubScrub();
+        this.bathOverlay = 'none';
+        this.splashUntil = Date.now() + 900;
+        this.render();
+      }, 900);
+    }
+  }
+
+  private resetTubScrub() {
+    this.tubPhase = 'soak';
+    this.tubProgress = 0;
+    this.tubPetId = null;
+  }
+
+  private startTubScrub(petId: string) {
+    this.resetTubScrub();
+    this.tubPetId = petId;
+    this.tubPhase = 'soak';
+    this.tubProgress = 0;
+    this.bathOverlay = 'tub-scrub';
+    this.game.setActivePet(petId);
+    this.render();
+  }
+
   private scrubTeeth(amount: number) {
     if (!this.pasteApplied) return;
     this.brushProgress = Math.min(100, this.brushProgress + amount);
@@ -357,6 +414,17 @@ export class App {
     this.resetWashGame();
     this.resetBrushGame();
     this.resetToiletScene();
+    this.resetTubScrub();
+  }
+
+  private openBathroomFor(petId?: string) {
+    const pet = petId
+      ? this.game.state.pets.find((p) => p.id === petId) ?? null
+      : this.game.getActivePet();
+    if (pet) this.game.setActivePet(pet.id);
+    this.resetBathroomOverlay();
+    this.panel = 'bathroom';
+    this.render();
   }
 
   private onClick(e: Event) {
@@ -371,6 +439,7 @@ export class App {
     if (
       action !== 'scrub-hands' &&
       action !== 'scrub-teeth' &&
+      action !== 'scrub-tub' &&
       actionKey === this.lastActionKey &&
       now - this.lastActionAt < 450
     ) {
@@ -421,21 +490,26 @@ export class App {
         break;
       case 'bathe':
         sfx.click(this.sound());
-        this.resetBathroomOverlay();
-        this.panel = 'bathroom';
-        this.render();
+        this.openBathroomFor(id);
         break;
       case 'tub-bath':
-        if (id && this.game.bathe(id)) {
-          sfx.clean(this.sound());
-          this.splashUntil = Date.now() + 1600;
-          this.lastWetSnapshot.set(id, true);
+        if (this.bathOverlay !== 'none') break;
+        if (id) {
+          const pet = this.game.state.pets.find((p) => p.id === id) ?? this.game.getActivePet();
+          if (!pet || pet.isSleeping) {
+            this.game.bathe(id);
+            break;
+          }
+          sfx.click(this.sound());
+          this.startTubScrub(pet.id);
+        }
+        break;
+      case 'tub-start-scrub':
+        if (this.bathOverlay === 'tub-scrub' && this.tubPhase === 'soak') {
+          sfx.click(this.sound());
+          this.tubPhase = 'scrub';
+          this.tubProgress = 0;
           this.render();
-          window.setTimeout(() => {
-            if (Date.now() >= this.splashUntil) {
-              this.root.querySelector('.bath-prop.tub')?.classList.remove('splashing');
-            }
-          }, 1700);
         }
         break;
       case 'dry-towel':
@@ -449,6 +523,7 @@ export class App {
         if (id && this.game.wipePuddle(id)) sfx.scoop(this.sound());
         break;
       case 'toilet':
+        if (this.bathOverlay !== 'none') break;
         if (id) {
           const pet = this.game.state.pets.find((p) => p.id === id) ?? this.game.getActivePet();
           if (!pet || pet.isSleeping) {
@@ -456,6 +531,7 @@ export class App {
             break;
           }
           sfx.click(this.sound());
+          this.game.setActivePet(pet.id);
           this.startToiletScene(pet.id);
         }
         break;
@@ -475,6 +551,7 @@ export class App {
         this.render();
         break;
       case 'sink':
+        if (this.bathOverlay !== 'none') break;
         sfx.click(this.sound());
         this.bathOverlay = 'sink-menu';
         this.render();
@@ -908,28 +985,16 @@ export class App {
   }
 
   private messBannerHtml(): string {
+    // Living room only shows soft-serve messes — bath puddles stay in the bathroom
     const poop = this.game.poopMesses().length;
-    const water = this.game.waterMesses().length;
-    if (!poop && !water) return '';
-    const bits: string[] = [];
-    if (poop) {
-      bits.push(
-        this.game.hasScooper()
-          ? `💩 ${poop} mess${poop > 1 ? 'es' : ''} — tap to scoop`
-          : `💩 ${poop} mess${poop > 1 ? 'es' : ''} — buy a Poop Scooper!`,
-      );
-    }
-    if (water) {
-      bits.push(
-        this.game.hasTowel()
-          ? `💧 ${water} puddle${water > 1 ? 's' : ''} — mop with towel`
-          : `💧 ${water} puddle${water > 1 ? 's' : ''} — buy a Fluffy Towel!`,
-      );
-    }
-    const needShop =
-      (poop > 0 && !this.game.hasScooper()) || (water > 0 && !this.game.hasTowel());
+    if (!poop) return '';
+    const bits = [
+      this.game.hasScooper()
+        ? `💩 ${poop} mess${poop > 1 ? 'es' : ''} — tap to scoop`
+        : `💩 ${poop} mess${poop > 1 ? 'es' : ''} — buy a Poop Scooper!`,
+    ];
     return `<span>${bits.join(' · ')}</span>${
-      needShop
+      !this.game.hasScooper()
         ? `<button class="btn tiny primary" data-action="nav" data-panel="shop">Shop</button>`
         : ''
     }`;
@@ -1179,7 +1244,7 @@ export class App {
       // Refresh messes
       floor.querySelectorAll('.floor-mess').forEach((n) => n.remove());
       if (!this.decorateMode) {
-        floor.insertAdjacentHTML('beforeend', this.messMarkup());
+        floor.insertAdjacentHTML('beforeend', this.messMarkup('poop'));
       }
 
       // Refresh floor furniture (skip while dragging / transforming)
@@ -1260,7 +1325,7 @@ export class App {
           <div class="living-floor">
             ${this.furnitureMarkup('floor')}
             ${this.decorateMode ? '' : pets.map((p) => this.roomPetMarkup(p, active.id)).join('')}
-            ${this.decorateMode ? '' : this.messMarkup()}
+            ${this.decorateMode ? '' : this.messMarkup('poop')}
           </div>
         </div>
         <div class="home-dock-host">
@@ -1358,19 +1423,24 @@ export class App {
     if (floor && this.bathOverlay === 'none') {
       floor.querySelectorAll('.floor-mess').forEach((n) => n.remove());
       floor.insertAdjacentHTML('beforeend', this.messMarkup('water'));
-      for (const p of this.game.state.pets) {
-        const el = floor.querySelector(`[data-bath-pet="${p.id}"]`) as HTMLElement | null;
-        if (el) el.classList.toggle('is-wet', p.isWet);
+      const focus = this.game.getActivePet();
+      if (focus) {
+        const el = floor.querySelector(`[data-bath-pet="${focus.id}"]`) as HTMLElement | null;
+        if (el) el.classList.toggle('is-wet', focus.isWet);
       }
     }
     const washFill = this.root.querySelector('#wash-fill') as HTMLElement | null;
     if (washFill) washFill.style.width = `${this.washProgress}%`;
     const brushFill = this.root.querySelector('#brush-fill') as HTMLElement | null;
     if (brushFill) brushFill.style.width = `${this.brushProgress}%`;
+    const tubFill = this.root.querySelector('#tub-fill') as HTMLElement | null;
+    if (tubFill) tubFill.style.width = `${this.tubPhase === 'done' ? 100 : this.tubProgress}%`;
     const washLabel = this.root.querySelector('#wash-label');
     if (washLabel) washLabel.textContent = this.washStatusText();
     const brushLabel = this.root.querySelector('#brush-label');
     if (brushLabel) brushLabel.textContent = this.brushStatusText();
+    const tubLabel = this.root.querySelector('#tub-label');
+    if (tubLabel) tubLabel.textContent = this.tubStatusText();
     const washZone = this.root.querySelector('.scrub-zone.hands');
     if (washZone) {
       washZone.classList.toggle(
@@ -1396,6 +1466,11 @@ export class App {
       brushZone.classList.toggle('dirty', !this.pasteApplied || this.brushProgress < 100);
       brushZone.classList.toggle('clean', this.brushProgress >= 100);
     }
+    const tubZone = this.root.querySelector('.scrub-zone.tub');
+    if (tubZone) {
+      tubZone.classList.toggle('active', this.tubPhase === 'scrub');
+      tubZone.classList.toggle('done', this.tubPhase === 'done');
+    }
   }
 
   private washStatusText(): string {
@@ -1419,18 +1494,18 @@ export class App {
   private bathroomAlerts(pet: Pet): string {
     const bits: string[] = [];
     if (pet.isWet) {
-      const left = pet.wetSince != null ? Math.max(0, SHAKE_DRY_MS - (Date.now() - pet.wetSince)) : 0;
-      const secs = Math.ceil(left / 1000);
       bits.push(
         this.game.hasTowel()
-          ? `<span class="bath-chip warn">Soaking wet — towel them${secs > 0 ? ` (${secs}s)` : ''}!</span>`
-          : `<span class="bath-chip danger">Wet! Buy a towel or they'll shake (${secs}s)</span>`,
+          ? `<span class="bath-chip warn">Soaking wet — dry with a towel when you're ready</span>`
+          : `<span class="bath-chip danger">Wet! Grab a Fluffy Towel from the shop</span>`,
       );
     }
     const puddles = this.game.waterMesses().length;
     if (puddles > 0) {
       bits.push(
-        `<span class="bath-chip danger">💧 ${puddles} puddle${puddles > 1 ? 's' : ''} — mop or someone will slip!</span>`,
+        this.game.hasTowel()
+          ? `<span class="bath-chip danger">💧 ${puddles} puddle${puddles > 1 ? 's' : ''} — mop or someone will slip!</span>`
+          : `<span class="bath-chip danger">💧 ${puddles} puddle${puddles > 1 ? 's' : ''} — buy a Fluffy Towel to mop</span>`,
       );
     }
     if (pet.handsDirty) bits.push(`<span class="bath-chip warn">Paws dirty — wash hands!</span>`);
@@ -1445,31 +1520,43 @@ export class App {
     return bits.join('');
   }
 
+  private tubStatusText(): string {
+    if (this.tubPhase === 'soak') return `${this.game.getActivePet()?.name ?? 'Pet'} hopped in — time to scrub!`;
+    if (this.tubPhase === 'scrub') return `Scrub scrub! ${Math.floor(this.tubProgress)}%`;
+    return 'All clean and squeaky!';
+  }
+
   private renderBathroom(): string {
     const pet = this.game.getActivePet();
     if (!pet) {
       return `<section class="panel scroll"><div class="empty-state"><p>Hatch a pet first.</p></div></section>`;
     }
-    const pets = this.game.state.pets;
-    this.ensureWalkState(pets);
-    // Keep bathroom walkers mid-floor so they clear the tub & toilet
-    for (const p of pets) {
-      const w = this.petWalk.get(p.id);
-      if (!w) continue;
-      w.y = 48 + (pets.indexOf(p) % 3) * 14;
+    // Only the pet who came for bathroom care — housemates stay in the living room
+    this.ensureWalkState([pet]);
+    const w = this.petWalk.get(pet.id);
+    if (w) {
+      w.y = 55;
       w.x = Math.min(78, Math.max(18, w.x));
     }
-    const activeId = pet.id;
-    const splashing = Date.now() < this.splashUntil;
+    const onToilet =
+      this.bathOverlay === 'toilet' &&
+      (this.toiletPhase === 'sit' || this.toiletPhase === 'going');
+    const inTub = this.bathOverlay === 'tub-scrub';
+    const toiletPrompt = this.bathOverlay === 'toilet' && this.toiletPhase === 'prompt';
+    const hideWalker =
+      onToilet || inTub || (this.bathOverlay !== 'none' && !toiletPrompt);
+    const splashing = Date.now() < this.splashUntil || (inTub && this.tubPhase !== 'done');
     const overlay = this.renderBathOverlay(pet);
     const hasTowel = this.game.hasTowel();
+    const mood = this.game.getMood(pet) as Mood;
+    const seatSize = pet.stage === 'baby' ? 64 : pet.stage === 'child' ? 78 : 90;
 
     return `
       <section class="panel bathroom">
         <header class="panel-head row">
           <div>
             <h2>Bathroom</h2>
-            <p>Tub, sink & toilet — pets wander the tiles</p>
+            <p>${esc(pet.name)}'s turn — tub, sink & toilet</p>
           </div>
           <button class="btn soft" data-action="nav" data-panel="home">Back</button>
         </header>
@@ -1488,11 +1575,16 @@ export class App {
             </button>
           </div>
           <div class="bath-floor" id="bath-floor">
-            <button class="bath-prop tub ${splashing ? 'splashing' : ''}" data-action="tub-bath" data-id="${pet.id}" title="Bathtub">
+            <button class="bath-prop tub ${splashing ? 'splashing' : ''} ${inTub ? 'occupied' : ''}" data-action="tub-bath" data-id="${pet.id}" title="Bathtub">
               <span class="bath-prop-label">Tub</span>
               <span class="tub-faucet" aria-hidden="true"></span>
               <span class="tub-body">
                 <span class="tub-inner"><span class="tub-water"></span></span>
+                ${
+                  inTub
+                    ? `<span class="tub-bather" aria-hidden="true">${renderPetSvg(pet.species, pet.stage, mood, seatSize, pet.variant)}</span>`
+                    : ''
+                }
               </span>
               <span class="tub-foot left" aria-hidden="true"></span>
               <span class="tub-foot right" aria-hidden="true"></span>
@@ -1500,16 +1592,21 @@ export class App {
                 <span></span><span></span><span></span><span></span><span></span>
               </span>
             </button>
-            <button class="bath-prop toilet" data-action="toilet" data-id="${pet.id}" title="Toilet">
+            <button class="bath-prop toilet ${onToilet ? 'occupied' : ''}" data-action="toilet" data-id="${pet.id}" title="Toilet">
               <span class="bath-prop-label">Toilet</span>
               <span class="toilet-unit">
                 <span class="toilet-tank"></span>
                 <span class="toilet-seat"><span class="toilet-water"></span></span>
                 <span class="toilet-base"></span>
               </span>
+              ${
+                onToilet
+                  ? `<span class="toilet-bather" aria-hidden="true">${renderPetSvg(pet.species, pet.stage, 'okay', Math.round(seatSize * 0.85), pet.variant)}</span>`
+                  : ''
+              }
             </button>
             ${this.messMarkup('water')}
-            ${pets.map((p) => this.bathPetMarkup(p, activeId)).join('')}
+            ${hideWalker ? '' : this.bathPetMarkup(pet, pet.id)}
           </div>
         </div>
         <div class="bath-actions" id="bath-actions">
@@ -1567,34 +1664,23 @@ export class App {
       const phase = this.toiletPhase;
       const title =
         phase === 'sit'
-          ? `${pet.name} sat down…`
+          ? `${pet.name} is on the toilet…`
           : phase === 'going'
             ? 'Doing their business…'
             : 'All done!';
       const hint =
         phase === 'sit'
-          ? 'Give them a moment on the toilet.'
+          ? 'Give them a moment.'
           : phase === 'going'
             ? 'Tap when they finish.'
             : 'Please wash your hands!';
+      // Light sheet so the pet seated on the toilet stays visible in the scene
       return `
-        <div class="bath-modal" role="dialog" aria-label="Toilet">
-          <div class="bath-modal-card toilet-scene ${phase}">
+        <div class="bath-modal bath-modal-sheet" role="dialog" aria-label="Toilet">
+          <div class="bath-modal-card toilet-sheet ${phase}">
             <h3>${esc(title)}</h3>
             <p>${esc(hint)}</p>
-            <div class="toilet-stage">
-              <div class="toilet-prop-lg" aria-hidden="true">
-                <span class="toilet-unit">
-                  <span class="toilet-tank"></span>
-                  <span class="toilet-seat"><span class="toilet-water"></span></span>
-                  <span class="toilet-base"></span>
-                </span>
-              </div>
-              <div class="toilet-sitter ${phase === 'sit' || phase === 'going' ? 'seated' : 'hop-off'}">
-                ${renderPetSvg(pet.species, pet.stage, phase === 'prompt' ? 'happy' : 'okay', 96, pet.variant)}
-              </div>
-              ${phase === 'going' ? `<div class="toilet-busy" aria-hidden="true"><span></span><span></span><span></span></div>` : ''}
-            </div>
+            ${phase === 'going' ? `<div class="toilet-busy" aria-hidden="true"><span></span><span></span><span></span></div>` : ''}
             ${
               phase === 'going'
                 ? `<button class="btn primary wide" data-action="toilet-finish">All finished!</button>`
@@ -1604,7 +1690,36 @@ export class App {
                        <button class="btn primary wide" data-action="toilet-wash">🧼 Wash paws at the sink</button>
                        <button class="btn ghost wide" data-action="sink-close">Later</button>
                      </div>`
-                  : `<p class="tiny muted center">…</p>`
+                  : `<p class="tiny muted center">Sitting…</p>`
+            }
+          </div>
+        </div>`;
+    }
+
+    if (this.bathOverlay === 'tub-scrub') {
+      const scrubbing = this.tubPhase === 'scrub';
+      const done = this.tubPhase === 'done';
+      return `
+        <div class="bath-modal bath-modal-sheet" role="dialog" aria-label="Bath time">
+          <div class="bath-modal-card tub-scrub-sheet ${this.tubPhase}">
+            <h3>Bath time</h3>
+            <p id="tub-label">${esc(this.tubStatusText())}</p>
+            ${
+              this.tubPhase === 'soak'
+                ? `<button class="btn primary wide" data-action="tub-start-scrub">🧼 Start scrubbing</button>
+                   <button class="btn ghost wide" data-action="sink-close">Maybe later</button>`
+                : `<div class="scrub-zone tub ${scrubbing ? 'active' : ''} ${done ? 'done' : ''}"
+                       data-action="scrub-tub">
+                     <span class="scrub-hint">${
+                       scrubbing ? 'Scrub in the tub!' : done ? 'Squeaky clean!' : '…'
+                     }</span>
+                   </div>
+                   <div class="hygiene-bar">
+                     <div class="hygiene-fill aqua" id="tub-fill" style="width:${
+                       done ? 100 : this.tubProgress
+                     }%"></div>
+                   </div>
+                   ${done ? '' : `<button class="btn ghost wide" data-action="sink-close">Cancel</button>`}`
             }
           </div>
         </div>`;
@@ -1760,7 +1875,7 @@ export class App {
           }</p>
         </header>
         <div class="care-actions">
-          <button class="btn soft wide" data-action="bathe">🛁 Bathroom</button>
+          <button class="btn soft wide" data-action="bathe" data-id="${pet.id}">🛁 Bathroom</button>
           <button class="btn soft wide" data-action="nav" data-panel="kitchen">🍳 Kitchen</button>
           <button class="btn soft wide" data-action="sleep">${pet.isSleeping ? '☀️ Wake up' : '😴 Put to sleep'}</button>
           ${

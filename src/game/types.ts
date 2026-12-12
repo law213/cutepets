@@ -79,7 +79,7 @@ export interface Pet {
   needsDoctor: boolean;
   /** Tooth sickness from cavities — needs a dentist visit. */
   needsDentist: boolean;
-  /** Soaking wet after a bath — needs a towel or they'll shake dry. */
+  /** Soaking wet after a bath — dry with a towel when ready. */
   isWet: boolean;
   wetSince: number | null;
   eggType: EggTypeId;
