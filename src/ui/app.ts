@@ -23,8 +23,9 @@ import { MINI_GAMES, mountMiniGame, type MiniGameId } from '../minigames/games';
 
 type WalkState = { x: number; y: number; vx: number; facing: 1 | -1; bob: number };
 
-type BathOverlay = 'none' | 'sink-menu' | 'wash-hands' | 'brush-teeth';
-type WashPhase = 'soap' | 'tap' | 'scrub' | 'done';
+type BathOverlay = 'none' | 'sink-menu' | 'wash-hands' | 'brush-teeth' | 'toilet';
+type WashPhase = 'soap' | 'scrub' | 'rinse' | 'dry' | 'done';
+type ToiletPhase = 'sit' | 'going' | 'prompt';
 type BrushPhase = 'paste' | 'brush' | 'done';
 
 const NEED_META: { key: keyof Pet['needs']; label: string; icon: string }[] = [
@@ -64,6 +65,9 @@ export class App {
   private washProgress = 0;
   private soapApplied = false;
   private tapOn = false;
+  private toiletPhase: ToiletPhase = 'sit';
+  private toiletPetId: string | null = null;
+  private toiletTimer = 0;
   private brushPhase: BrushPhase = 'paste';
   private brushProgress = 0;
   private pasteApplied = false;
@@ -172,7 +176,11 @@ export class App {
       return;
     }
     const scrub = (e.target as HTMLElement).closest('[data-action="scrub-hands"]') as HTMLElement | null;
-    if (scrub && this.bathOverlay === 'wash-hands' && this.washPhase === 'scrub') {
+    if (
+      scrub &&
+      this.bathOverlay === 'wash-hands' &&
+      (this.washPhase === 'scrub' || this.washPhase === 'rinse')
+    ) {
       this.scrubHands(8);
       return;
     }
@@ -194,7 +202,11 @@ export class App {
     const pe = e as PointerEvent;
     if (pe.buttons === 0) return;
     const scrub = (pe.target as HTMLElement).closest('[data-action="scrub-hands"]');
-    if (scrub && this.bathOverlay === 'wash-hands' && this.washPhase === 'scrub') {
+    if (
+      scrub &&
+      this.bathOverlay === 'wash-hands' &&
+      (this.washPhase === 'scrub' || this.washPhase === 'rinse')
+    ) {
       this.scrubHands(1.6);
       return;
     }
@@ -248,17 +260,27 @@ export class App {
   }
 
   private scrubHands(amount: number) {
-    if (!this.soapApplied || !this.tapOn) return;
-    this.washProgress = Math.min(100, this.washProgress + amount);
-    this.patchBathroomHud();
-    if (this.washProgress >= 100 && this.washPhase === 'scrub') {
-      this.washPhase = 'done';
-      if (this.game.washHands()) sfx.clean(this.sound());
-      window.setTimeout(() => {
-        this.resetWashGame();
-        this.bathOverlay = 'none';
+    if (this.washPhase === 'scrub') {
+      if (!this.soapApplied) return;
+      this.washProgress = Math.min(100, this.washProgress + amount);
+      this.patchBathroomHud();
+      if (this.washProgress >= 100) {
+        this.washPhase = 'rinse';
+        this.washProgress = 0;
+        this.tapOn = false;
         this.render();
-      }, 700);
+      }
+      return;
+    }
+    if (this.washPhase === 'rinse') {
+      if (!this.tapOn) return;
+      this.washProgress = Math.min(100, this.washProgress + amount);
+      this.patchBathroomHud();
+      if (this.washProgress >= 100) {
+        this.washPhase = 'dry';
+        this.washProgress = 100;
+        this.render();
+      }
     }
   }
 
@@ -284,6 +306,28 @@ export class App {
     this.tapOn = false;
   }
 
+  private resetToiletScene() {
+    if (this.toiletTimer) {
+      window.clearTimeout(this.toiletTimer);
+      this.toiletTimer = 0;
+    }
+    this.toiletPhase = 'sit';
+    this.toiletPetId = null;
+  }
+
+  private startToiletScene(petId: string) {
+    this.resetToiletScene();
+    this.toiletPetId = petId;
+    this.toiletPhase = 'sit';
+    this.bathOverlay = 'toilet';
+    this.render();
+    this.toiletTimer = window.setTimeout(() => {
+      if (this.bathOverlay !== 'toilet' || this.toiletPhase !== 'sit') return;
+      this.toiletPhase = 'going';
+      this.render();
+    }, 1400);
+  }
+
   private resetBrushGame() {
     this.brushPhase = 'paste';
     this.brushProgress = 0;
@@ -294,6 +338,7 @@ export class App {
     this.bathOverlay = 'none';
     this.resetWashGame();
     this.resetBrushGame();
+    this.resetToiletScene();
   }
 
   private onClick(e: Event) {
@@ -382,7 +427,30 @@ export class App {
         if (id && this.game.wipePuddle(id)) sfx.scoop(this.sound());
         break;
       case 'toilet':
-        if (this.game.useToilet(id)) sfx.click(this.sound());
+        if (id) {
+          const pet = this.game.state.pets.find((p) => p.id === id) ?? this.game.getActivePet();
+          if (!pet || pet.isSleeping) {
+            this.game.useToilet(id); // toast for sleeping / missing
+            break;
+          }
+          sfx.click(this.sound());
+          this.startToiletScene(pet.id);
+        }
+        break;
+      case 'toilet-finish':
+        if (this.bathOverlay === 'toilet' && this.toiletPhase === 'going' && this.toiletPetId) {
+          if (this.game.useToilet(this.toiletPetId)) {
+            sfx.click(this.sound());
+            this.toiletPhase = 'prompt';
+            this.render();
+          }
+        }
+        break;
+      case 'toilet-wash':
+        sfx.click(this.sound());
+        this.resetWashGame();
+        this.bathOverlay = 'wash-hands';
+        this.render();
         break;
       case 'sink':
         sfx.click(this.sound());
@@ -410,16 +478,28 @@ export class App {
         if (this.bathOverlay === 'wash-hands' && this.washPhase === 'soap') {
           sfx.click(this.sound());
           this.soapApplied = true;
-          this.washPhase = 'tap';
+          this.washPhase = 'scrub';
+          this.washProgress = 0;
           this.render();
         }
         break;
       case 'toggle-tap':
-        if (this.bathOverlay === 'wash-hands' && (this.washPhase === 'tap' || this.washPhase === 'scrub')) {
+        if (this.bathOverlay === 'wash-hands' && this.washPhase === 'rinse') {
           sfx.click(this.sound());
           this.tapOn = !this.tapOn;
-          if (this.tapOn && this.soapApplied) this.washPhase = 'scrub';
           this.render();
+        }
+        break;
+      case 'dry-paws':
+        if (this.bathOverlay === 'wash-hands' && this.washPhase === 'dry') {
+          if (this.game.washHands()) sfx.clean(this.sound());
+          this.washPhase = 'done';
+          this.render();
+          window.setTimeout(() => {
+            this.resetWashGame();
+            this.bathOverlay = 'none';
+            this.render();
+          }, 900);
         }
         break;
       case 'apply-paste':
@@ -1210,9 +1290,22 @@ export class App {
     if (brushLabel) brushLabel.textContent = this.brushStatusText();
     const washZone = this.root.querySelector('.scrub-zone.hands');
     if (washZone) {
-      washZone.classList.toggle('active', this.washPhase === 'scrub');
+      washZone.classList.toggle(
+        'active',
+        this.washPhase === 'scrub' || (this.washPhase === 'rinse' && this.tapOn),
+      );
       washZone.classList.toggle('done', this.washPhase === 'done');
+      washZone.classList.toggle('soapy', this.washPhase === 'scrub' && this.soapApplied);
+      washZone.classList.toggle('rinsing', this.washPhase === 'rinse' && this.tapOn);
     }
+    const stepChips = this.root.querySelectorAll('[data-wash-step]');
+    stepChips.forEach((el) => {
+      const step = (el as HTMLElement).dataset.washStep;
+      el.classList.toggle('current', step === this.washPhase);
+      const order = ['soap', 'scrub', 'rinse', 'dry', 'done'];
+      const done = order.indexOf(step ?? '') < order.indexOf(this.washPhase);
+      el.classList.toggle('complete', done);
+    });
     const brushZone = this.root.querySelector('.scrub-zone.teeth');
     if (brushZone) {
       brushZone.classList.toggle('active', this.brushPhase === 'brush');
@@ -1223,10 +1316,15 @@ export class App {
   }
 
   private washStatusText(): string {
-    if (this.washPhase === 'soap') return 'Put soap on their paws';
-    if (this.washPhase === 'tap') return 'Turn the tap on';
-    if (this.washPhase === 'scrub') return `Scrub really well! ${Math.floor(this.washProgress)}%`;
-    return 'All clean!';
+    if (this.washPhase === 'soap') return '1 · Put soap on their paws';
+    if (this.washPhase === 'scrub') return `2 · Scrub those paws! ${Math.floor(this.washProgress)}%`;
+    if (this.washPhase === 'rinse') {
+      return this.tapOn
+        ? `3 · Rinse under the tap! ${Math.floor(this.washProgress)}%`
+        : '3 · Turn the tap on to rinse';
+    }
+    if (this.washPhase === 'dry') return '4 · Dry their paws with a towel';
+    return 'Paws are clean!';
   }
 
   private brushStatusText(): string {
@@ -1358,8 +1456,76 @@ export class App {
       </section>`;
   }
 
+  private washStepChips(): string {
+    const steps: { id: WashPhase; label: string }[] = [
+      { id: 'soap', label: 'Soap' },
+      { id: 'scrub', label: 'Scrub' },
+      { id: 'rinse', label: 'Rinse' },
+      { id: 'dry', label: 'Dry' },
+    ];
+    const order = ['soap', 'scrub', 'rinse', 'dry', 'done'];
+    const cur = order.indexOf(this.washPhase);
+    return `
+      <div class="wash-steps" aria-hidden="true">
+        ${steps
+          .map((s, i) => {
+            const cls =
+              s.id === this.washPhase ? 'current' : i < cur ? 'complete' : '';
+            return `<span class="wash-step ${cls}" data-wash-step="${s.id}">${s.label}</span>`;
+          })
+          .join('<span class="wash-step-sep">→</span>')}
+      </div>`;
+  }
+
   private renderBathOverlay(pet: Pet): string {
     if (this.bathOverlay === 'none') return '';
+
+    if (this.bathOverlay === 'toilet') {
+      const phase = this.toiletPhase;
+      const title =
+        phase === 'sit'
+          ? `${pet.name} sat down…`
+          : phase === 'going'
+            ? 'Doing their business…'
+            : 'All done!';
+      const hint =
+        phase === 'sit'
+          ? 'Give them a moment on the toilet.'
+          : phase === 'going'
+            ? 'Tap when they finish.'
+            : 'Please wash your hands!';
+      return `
+        <div class="bath-modal" role="dialog" aria-label="Toilet">
+          <div class="bath-modal-card toilet-scene ${phase}">
+            <h3>${esc(title)}</h3>
+            <p>${esc(hint)}</p>
+            <div class="toilet-stage">
+              <div class="toilet-prop-lg" aria-hidden="true">
+                <span class="toilet-unit">
+                  <span class="toilet-tank"></span>
+                  <span class="toilet-seat"><span class="toilet-water"></span></span>
+                  <span class="toilet-base"></span>
+                </span>
+              </div>
+              <div class="toilet-sitter ${phase === 'sit' || phase === 'going' ? 'seated' : 'hop-off'}">
+                ${renderPetSvg(pet.species, pet.stage, phase === 'prompt' ? 'happy' : 'okay', 96, pet.variant)}
+              </div>
+              ${phase === 'going' ? `<div class="toilet-busy" aria-hidden="true"><span></span><span></span><span></span></div>` : ''}
+            </div>
+            ${
+              phase === 'going'
+                ? `<button class="btn primary wide" data-action="toilet-finish">All finished!</button>`
+                : phase === 'prompt'
+                  ? `<div class="wash-prompt">
+                       <p class="wash-prompt-text">Please wash your hands!</p>
+                       <button class="btn primary wide" data-action="toilet-wash">🧼 Wash paws at the sink</button>
+                       <button class="btn ghost wide" data-action="sink-close">Later</button>
+                     </div>`
+                  : `<p class="tiny muted center">…</p>`
+            }
+          </div>
+        </div>`;
+    }
 
     if (this.bathOverlay === 'sink-menu') {
       return `
@@ -1367,7 +1533,7 @@ export class App {
           <div class="bath-modal-card">
             <h3>Sink</h3>
             <p>What should ${esc(pet.name)} do?</p>
-            <button class="btn soft wide" data-action="sink-wash">🧼 Wash hands</button>
+            <button class="btn soft wide" data-action="sink-wash">🧼 Wash paws</button>
             <button class="btn soft wide" data-action="sink-brush">🪥 Brush teeth</button>
             <button class="btn ghost wide" data-action="sink-close">Cancel</button>
           </div>
@@ -1375,28 +1541,60 @@ export class App {
     }
 
     if (this.bathOverlay === 'wash-hands') {
+      const scrubbing = this.washPhase === 'scrub';
+      const rinsing = this.washPhase === 'rinse';
+      const drying = this.washPhase === 'dry';
+      const zoneActive =
+        scrubbing || (rinsing && this.tapOn) ? 'active' : this.washPhase === 'done' ? 'done' : '';
       return `
-        <div class="bath-modal" role="dialog">
+        <div class="bath-modal" role="dialog" aria-label="Wash paws">
           <div class="bath-modal-card wash-game">
-            <h3>Wash hands</h3>
+            <h3>Wash paws</h3>
+            ${this.washStepChips()}
             <p id="wash-label">${esc(this.washStatusText())}</p>
             <div class="wash-tools">
-              <button class="tool-btn soap ${this.soapApplied ? 'used' : ''}" data-action="apply-soap" ${this.soapApplied ? 'disabled' : ''}>
+              <button class="tool-btn soap ${this.soapApplied ? 'used' : ''}" data-action="apply-soap" ${
+                this.washPhase === 'soap' ? '' : 'disabled'
+              }>
                 <span class="tool-emoji">🧴</span>
                 <span>Soap</span>
               </button>
-              <button class="tool-btn tap ${this.tapOn ? 'on' : ''}" data-action="toggle-tap" ${this.soapApplied ? '' : 'disabled'}>
+              <button class="tool-btn tap ${this.tapOn ? 'on' : ''}" data-action="toggle-tap" ${
+                rinsing ? '' : 'disabled'
+              }>
                 <span class="tool-emoji">🚰</span>
-                <span>${this.tapOn ? 'Tap on' : 'Tap off'}</span>
+                <span>${this.tapOn ? 'Tap on' : 'Tap'}</span>
+              </button>
+              <button class="tool-btn towel ${drying ? 'ready' : ''}" data-action="dry-paws" ${
+                drying ? '' : 'disabled'
+              }>
+                <span class="tool-emoji">🧺</span>
+                <span>Dry</span>
               </button>
             </div>
-            <div class="scrub-zone hands ${this.washPhase === 'scrub' ? 'active' : ''} ${this.washPhase === 'done' ? 'done' : ''}"
+            <div class="scrub-zone hands ${zoneActive} ${scrubbing && this.soapApplied ? 'soapy' : ''} ${
+              rinsing && this.tapOn ? 'rinsing' : ''
+            }"
                  data-action="scrub-hands">
               ${renderPetSvg(pet.species, pet.stage, this.game.getMood(pet), 100, pet.variant)}
-              <span class="scrub-hint">${this.washPhase === 'scrub' ? 'Scrub here!' : this.washPhase === 'done' ? 'Clean!' : 'Get ready…'}</span>
+              <span class="scrub-hint">${
+                scrubbing
+                  ? 'Scrub here!'
+                  : rinsing
+                    ? this.tapOn
+                      ? 'Rinse here!'
+                      : 'Turn tap on…'
+                    : drying
+                      ? 'Ready to dry'
+                      : this.washPhase === 'done'
+                        ? 'Clean!'
+                        : 'Soap first…'
+              }</span>
             </div>
             <div class="hygiene-bar">
-              <div class="hygiene-fill" id="wash-fill" style="width:${this.washProgress}%"></div>
+              <div class="hygiene-fill" id="wash-fill" style="width:${
+                drying || this.washPhase === 'done' ? 100 : this.washProgress
+              }%"></div>
             </div>
             <button class="btn ghost wide" data-action="sink-close">Close</button>
           </div>
