@@ -1,5 +1,14 @@
 import { createInitialState, SAVE_KEY, SAVE_VERSION } from './data';
-import type { GameState } from './types';
+import type { GameState, Pet } from './types';
+
+function normalizePet(pet: Pet, fallbackTime: number): Pet {
+  return {
+    ...pet,
+    lastFedAt: pet.lastFedAt ?? fallbackTime,
+    lastBathedAt: pet.lastBathedAt ?? pet.bornAt ?? fallbackTime,
+    lastPoopAt: pet.lastPoopAt ?? 0,
+  };
+}
 
 export function loadGame(): GameState {
   try {
@@ -8,6 +17,7 @@ export function loadGame(): GameState {
     const parsed = JSON.parse(raw) as GameState;
     if (!parsed || typeof parsed !== 'object') return createInitialState();
     const base = createInitialState();
+    const now = Date.now();
     return {
       ...base,
       ...parsed,
@@ -15,8 +25,11 @@ export function loadGame(): GameState {
       stats: { ...base.stats, ...parsed.stats },
       daily: { ...base.daily, ...parsed.daily },
       inventory: Array.isArray(parsed.inventory) ? parsed.inventory : base.inventory,
-      pets: Array.isArray(parsed.pets) ? parsed.pets : [],
+      pets: Array.isArray(parsed.pets)
+        ? parsed.pets.map((p) => normalizePet(p, now))
+        : [],
       eggs: Array.isArray(parsed.eggs) ? parsed.eggs : [],
+      messes: Array.isArray(parsed.messes) ? parsed.messes : [],
       ownedDecor: Array.isArray(parsed.ownedDecor) ? parsed.ownedDecor : ['meadow'],
       achievements: parsed.achievements ?? {},
       claimedAchievements: Array.isArray(parsed.claimedAchievements)

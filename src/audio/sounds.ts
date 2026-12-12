@@ -94,4 +94,9 @@ export const sfx = {
     if (!enabled) return;
     tone(640, 0.04, 'triangle', 0.035);
   },
+  scoop(enabled: boolean) {
+    if (!enabled) return;
+    tone(200, 0.06, 'triangle', 0.05);
+    tone(280, 0.08, 'triangle', 0.04, 0.06);
+  },
 };
