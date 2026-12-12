@@ -6,6 +6,7 @@ import type {
   GameState,
   ShopItem,
   SpeciesDef,
+  SpeciesId,
 } from './types';
 
 export const SAVE_KEY = 'cutepets-save-v1';
@@ -217,6 +218,83 @@ export function petBreedLabel(speciesId: string, variant?: DragonVariant): strin
     return DRAGON_VARIANTS[variant ?? 'classic']!.name;
   }
   return SPECIES[speciesId]?.name ?? speciesId;
+}
+
+export type CodexEntry = {
+  id: string;
+  species: SpeciesId;
+  variant?: DragonVariant;
+  name: string;
+  personality: string;
+  /** Chance across a uniformly random egg type (0–100). */
+  overallChance: number;
+  /** Chance when hatching each egg type (0–100). */
+  byEgg: { eggId: EggTypeId; eggName: string; chance: number }[];
+  rarity: 'common' | 'uncommon' | 'rare' | 'ultra';
+};
+
+function chanceForBreed(eggId: EggTypeId, species: SpeciesId, variant?: DragonVariant): number {
+  const egg = EGGS[eggId];
+  if (!egg) return 0;
+  if (!egg.species.includes(species)) return 0;
+  const speciesChance = 1 / egg.species.length;
+  if (species !== 'drago') return speciesChance * 100;
+  const weights = DRAGON_VARIANT_WEIGHTS[eggId] ?? {};
+  const total = Object.values(weights).reduce((s, w) => s + w, 0);
+  if (!total) return 0;
+  const v = variant ?? 'classic';
+  return speciesChance * ((weights[v] ?? 0) / total) * 100;
+}
+
+/** Pet & color morph catalog, rarest first (lowest overall hatch chance). */
+export function getPetCodex(): CodexEntry[] {
+  const eggIds = Object.keys(EGGS) as EggTypeId[];
+  const breeds: { species: SpeciesId; variant?: DragonVariant }[] = [
+    { species: 'bunbun' },
+    { species: 'puppup' },
+    { species: 'kitkit' },
+    { species: 'chirpy' },
+    { species: 'fluffo' },
+    { species: 'drago', variant: 'classic' },
+    { species: 'drago', variant: 'forest' },
+    { species: 'drago', variant: 'water' },
+    { species: 'drago', variant: 'golden' },
+    { species: 'drago', variant: 'rainbow' },
+  ];
+
+  const entries: CodexEntry[] = breeds.map(({ species, variant }) => {
+    const byEgg = eggIds
+      .map((eggId) => ({
+        eggId,
+        eggName: EGGS[eggId]!.name,
+        chance: chanceForBreed(eggId, species, variant),
+      }))
+      .filter((e) => e.chance > 0);
+    const overallChance =
+      eggIds.reduce((sum, eggId) => sum + chanceForBreed(eggId, species, variant), 0) /
+      eggIds.length;
+    const name = petBreedLabel(species, variant);
+    const personality =
+      species === 'drago'
+        ? DRAGON_VARIANTS[variant ?? 'classic']!.personality
+        : SPECIES[species]!.personality;
+    let rarity: CodexEntry['rarity'] = 'common';
+    if (overallChance < 3) rarity = 'ultra';
+    else if (overallChance < 6) rarity = 'rare';
+    else if (overallChance < 14) rarity = 'uncommon';
+    return {
+      id: variant ? `${species}-${variant}` : species,
+      species,
+      variant,
+      name,
+      personality,
+      overallChance,
+      byEgg,
+      rarity,
+    };
+  });
+
+  return entries.sort((a, b) => a.overallChance - b.overallChance);
 }
 
 export const EGGS: Record<string, EggDef> = {

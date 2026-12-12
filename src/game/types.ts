@@ -151,4 +151,5 @@ export type PanelId =
   | 'pets'
   | 'room'
   | 'achievements'
-  | 'daily';
+  | 'daily'
+  | 'book';
