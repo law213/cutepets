@@ -1,5 +1,5 @@
-import { SPECIES } from '../game/data';
-import type { EggTypeId, Mood, SpeciesId, Stage } from '../game/types';
+import { DRAGON_VARIANTS, SPECIES } from '../game/data';
+import type { DragonVariant, EggTypeId, Mood, SpeciesId, Stage } from '../game/types';
 
 const STAGE_SCALE: Record<Stage, number> = {
   baby: 0.72,
@@ -278,34 +278,64 @@ function dragoEyes(mood: Mood): string {
     ${extras}`;
 }
 
-function drago(mood: Mood, stage: Stage): string {
-  const c = SPECIES.drago!.colors;
-  const scaleDark = '#3d9a6a';
-  const scaleDeep = '#2d7a52';
-  const belly = '#e8f8ee';
-  const wingMem = '#8fd4b0';
+function shade(hex: string, amount: number): string {
+  const n = hex.replace('#', '');
+  const num = parseInt(n.length === 3 ? n.split('').map((c) => c + c).join('') : n, 16);
+  const r = Math.max(0, Math.min(255, ((num >> 16) & 255) + amount));
+  const g = Math.max(0, Math.min(255, ((num >> 8) & 255) + amount));
+  const b = Math.max(0, Math.min(255, (num & 255) + amount));
+  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
+}
+
+function drago(mood: Mood, stage: Stage, variant: DragonVariant = 'classic'): string {
+  const c = DRAGON_VARIANTS[variant]?.colors ?? SPECIES.drago!.colors;
+  const scaleDark = shade(c.primary, -28);
+  const scaleDeep = shade(c.accent, -10);
+  const belly = c.secondary;
+  const wingMem = shade(c.primary, 40);
+  const highlight = shade(c.primary, 55);
   const uid = `d${Math.random().toString(36).slice(2, 8)}`;
+  const isRainbow = variant === 'rainbow';
+  const isGolden = variant === 'golden';
   // Soft filled smile — no fangs, no linecap hooks at the corners
   const mouth =
     mood === 'sad' || mood === 'sick'
       ? `<path d="M-4.5 11.5 Q0 10 4.5 11.5" fill="none" stroke="#2a4034" stroke-width="1.4" stroke-linecap="round"/>`
       : `<path d="M-5 11 Q0 15.2 5 11 Q0 13.2 -5 11 Z" fill="#2a4034"/>`;
 
-  return `
-    <g class="pet-figure stage-${stage}">
-      <defs>
-        <linearGradient id="${uid}-body" x1="0.2" y1="0" x2="0.8" y2="1">
-          <stop offset="0%" stop-color="#9ae0b8"/>
+  const bodyGrad = isRainbow
+    ? `<linearGradient id="${uid}-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ff6b6b"/>
+          <stop offset="18%" stop-color="#ffa94d"/>
+          <stop offset="36%" stop-color="#ffd43b"/>
+          <stop offset="54%" stop-color="#69db7c"/>
+          <stop offset="72%" stop-color="#4dabf7"/>
+          <stop offset="88%" stop-color="#9775fa"/>
+          <stop offset="100%" stop-color="#f783ac"/>
+        </linearGradient>
+        <linearGradient id="${uid}-head" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ffa8a8"/>
+          <stop offset="35%" stop-color="#ffe066"/>
+          <stop offset="65%" stop-color="#8ce99a"/>
+          <stop offset="100%" stop-color="#74c0fc"/>
+        </linearGradient>`
+    : `<linearGradient id="${uid}-body" x1="0.2" y1="0" x2="0.8" y2="1">
+          <stop offset="0%" stop-color="${highlight}"/>
           <stop offset="45%" stop-color="${c.primary}"/>
           <stop offset="100%" stop-color="${scaleDark}"/>
         </linearGradient>
         <radialGradient id="${uid}-head" cx="40%" cy="30%" r="70%">
-          <stop offset="0%" stop-color="#b8ecc8"/>
+          <stop offset="0%" stop-color="${highlight}"/>
           <stop offset="55%" stop-color="${c.primary}"/>
           <stop offset="100%" stop-color="${scaleDark}"/>
-        </radialGradient>
+        </radialGradient>`;
+
+  return `
+    <g class="pet-figure stage-${stage} drago-${variant}">
+      <defs>
+        ${bodyGrad}
         <linearGradient id="${uid}-wing" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="${wingMem}" stop-opacity="0.95"/>
+          <stop offset="0%" stop-color="${isRainbow ? '#ffd6e7' : wingMem}" stop-opacity="0.95"/>
           <stop offset="100%" stop-color="${c.accent}" stop-opacity="0.55"/>
         </linearGradient>
         <radialGradient id="${uid}-belly" cx="50%" cy="35%" r="60%">
@@ -349,8 +379,8 @@ function drago(mood: Mood, stage: Stage): string {
       <path d="M-8 38 Q0 40 8 38" fill="none" stroke="${c.accent}" stroke-width="1" opacity="0.2"/>
 
       <!-- front paws -->
-      <ellipse cx="-12" cy="40" rx="8" ry="11" fill="${c.primary}"/>
-      <ellipse cx="12" cy="40" rx="8" ry="11" fill="${c.primary}"/>
+      <ellipse cx="-12" cy="40" rx="8" ry="11" fill="${isRainbow ? 'url(#' + uid + '-body)' : c.primary}"/>
+      <ellipse cx="12" cy="40" rx="8" ry="11" fill="${isRainbow ? 'url(#' + uid + '-body)' : c.primary}"/>
       <ellipse cx="-12" cy="46" rx="6.5" ry="5" fill="${belly}" opacity="0.85"/>
       <ellipse cx="12" cy="46" rx="6.5" ry="5" fill="${belly}" opacity="0.85"/>
       <path d="M-16 48 L-17 51 M-12 49 L-12 52 M-8 48 L-7 51" stroke="#1e3328" stroke-width="1.15" stroke-linecap="round" opacity="0.5"/>
@@ -358,7 +388,7 @@ function drago(mood: Mood, stage: Stage): string {
 
       <!-- head crest / little horns -->
       <path d="M-6 -36 L0 -58 L6 -36 Z" fill="${c.accent}"/>
-      <path d="M-2 -40 L0 -52 L2 -40 Z" fill="#7dd3a8" opacity="0.55"/>
+      <path d="M-2 -40 L0 -52 L2 -40 Z" fill="${highlight}" opacity="0.55"/>
       <path d="M-20 -24 L-26 -48 L-8 -30 Z" fill="${scaleDeep}"/>
       <path d="M-18 -28 L-22 -42 L-12 -32 Z" fill="${c.primary}" opacity="0.55"/>
       <path d="M20 -24 L26 -48 L8 -30 Z" fill="${scaleDeep}"/>
@@ -387,6 +417,17 @@ function drago(mood: Mood, stage: Stage): string {
       <circle cx="-16" cy="10" r="3.2" fill="${c.secondary}" opacity="0.75"/>
       <circle cx="16" cy="10" r="3.2" fill="${c.secondary}" opacity="0.75"/>
 
+      ${
+        isRainbow || isGolden
+          ? `<g class="drago-sparkle" opacity="0.9">
+              <path d="M-28 -20 L-26.5 -16 L-22.5 -14.5 L-26.5 -13 L-28 -9 L-29.5 -13 L-33.5 -14.5 L-29.5 -16 Z" fill="#fff"/>
+              <path d="M30 -18 L31.2 -15 L34.2 -13.8 L31.2 -12.6 L30 -9.6 L28.8 -12.6 L25.8 -13.8 L28.8 -15 Z" fill="#fff" opacity="0.85"/>
+              <circle cx="22" cy="24" r="1.4" fill="#fff"/>
+              <circle cx="-18" cy="30" r="1.1" fill="#fff" opacity="0.8"/>
+            </g>`
+          : ''
+      }
+
       ${dragoEyes(mood)}
     </g>`;
 }
@@ -411,24 +452,31 @@ function fluffo(mood: Mood, stage: Stage): string {
     </g>`;
 }
 
-const RENDERERS: Record<SpeciesId, (mood: Mood, stage: Stage) => string> = {
-  bunbun,
-  puppup,
-  kitkit,
-  chirpy,
-  drago,
-  fluffo,
-};
-
 export function renderPetSvg(
   species: SpeciesId,
   stage: Stage,
   mood: Mood,
   size = 220,
+  variant?: DragonVariant,
 ): string {
   const scale = STAGE_SCALE[stage];
-  const colors = SPECIES[species]!.colors;
-  const body = RENDERERS[species](mood, stage);
+  const dragonVariant = variant ?? 'classic';
+  const colors =
+    species === 'drago'
+      ? DRAGON_VARIANTS[dragonVariant]!.colors
+      : SPECIES[species]!.colors;
+  const body =
+    species === 'drago'
+      ? drago(mood, stage, dragonVariant)
+      : species === 'bunbun'
+        ? bunbun(mood, stage)
+        : species === 'puppup'
+          ? puppup(mood, stage)
+          : species === 'kitkit'
+            ? kitkit(mood, stage)
+            : species === 'chirpy'
+              ? chirpy(mood, stage)
+              : fluffo(mood, stage);
   return `
     <svg class="pet-svg" viewBox="-80 -90 160 180" width="${size}" height="${size}" style="--blush:${colors.blush}" aria-hidden="true">
       <defs>

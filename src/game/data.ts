@@ -1,6 +1,8 @@
 import type {
   AchievementDef,
+  DragonVariant,
   EggDef,
+  EggTypeId,
   GameState,
   ShopItem,
   SpeciesDef,
@@ -97,6 +99,104 @@ export const SPECIES: Record<string, SpeciesDef> = {
   },
 };
 
+/** Dragon color morphs — classic is the default green Drago. */
+export const DRAGON_VARIANTS: Record<
+  DragonVariant,
+  {
+    id: DragonVariant;
+    name: string;
+    personality: string;
+    colors: { primary: string; secondary: string; accent: string; blush: string };
+  }
+> = {
+  classic: {
+    id: 'classic',
+    name: 'Drago',
+    personality: 'Tiny dragon with a soft roar',
+    colors: {
+      primary: '#5fbf8a',
+      secondary: '#c5edd4',
+      accent: '#2d8a5a',
+      blush: '#ff8fab',
+    },
+  },
+  golden: {
+    id: 'golden',
+    name: 'Golden Drago',
+    personality: 'A rare shimmering dragon of warm light',
+    colors: {
+      primary: '#e8c547',
+      secondary: '#fff4c8',
+      accent: '#c49212',
+      blush: '#ff9aad',
+    },
+  },
+  forest: {
+    id: 'forest',
+    name: 'Forest Drago',
+    personality: 'Mossy woodland dragon who loves leafy shade',
+    colors: {
+      primary: '#4a9a4e',
+      secondary: '#d8f0c8',
+      accent: '#2e6b32',
+      blush: '#ff8fab',
+    },
+  },
+  water: {
+    id: 'water',
+    name: 'Water Drago',
+    personality: 'Splashy river dragon with a gentle ripple roar',
+    colors: {
+      primary: '#4aa8d8',
+      secondary: '#d4f0ff',
+      accent: '#1e6fa0',
+      blush: '#ff9aad',
+    },
+  },
+  rainbow: {
+    id: 'rainbow',
+    name: 'Rainbow Drago',
+    personality: 'Ultra-rare prism dragon — luck itself hatched',
+    colors: {
+      primary: '#7ec8e3',
+      secondary: '#fff0f8',
+      accent: '#9b59b6',
+      blush: '#ff8fab',
+    },
+  },
+};
+
+/**
+ * Weighted dragon morphs by egg type.
+ * Rainbow dragons are very rare outside Rainbow Eggs.
+ */
+export const DRAGON_VARIANT_WEIGHTS: Record<EggTypeId, Partial<Record<DragonVariant, number>>> = {
+  common: { classic: 100 },
+  forest: { forest: 52, classic: 26, water: 12, golden: 8, rainbow: 2 },
+  sky: { water: 48, classic: 28, forest: 10, golden: 11, rainbow: 3 },
+  crystal: { classic: 28, water: 26, golden: 24, forest: 14, rainbow: 8 },
+  rainbow: { classic: 16, forest: 16, water: 16, golden: 22, rainbow: 30 },
+};
+
+export function pickDragonVariant(eggType: EggTypeId): DragonVariant {
+  const weights = DRAGON_VARIANT_WEIGHTS[eggType] ?? DRAGON_VARIANT_WEIGHTS.crystal!;
+  const entries = Object.entries(weights) as [DragonVariant, number][];
+  const total = entries.reduce((sum, [, w]) => sum + w, 0);
+  let roll = Math.random() * total;
+  for (const [variant, weight] of entries) {
+    roll -= weight;
+    if (roll <= 0) return variant;
+  }
+  return entries[0]?.[0] ?? 'classic';
+}
+
+export function petBreedLabel(speciesId: string, variant?: DragonVariant): string {
+  if (speciesId === 'drago') {
+    return DRAGON_VARIANTS[variant ?? 'classic']!.name;
+  }
+  return SPECIES[speciesId]?.name ?? speciesId;
+}
+
 export const EGGS: Record<string, EggDef> = {
   common: {
     id: 'common',
@@ -124,9 +224,9 @@ export const EGGS: Record<string, EggDef> = {
     price: 120,
     hatchMs: 120_000,
     tapsNeeded: 50,
-    species: ['chirpy', 'kitkit', 'bunbun'],
+    species: ['chirpy', 'kitkit', 'bunbun', 'drago'],
     colors: ['#e3f2fd', '#90caf9', '#64b5f6'],
-    description: 'Light as air. Sky creatures love these.',
+    description: 'Light as air. Sky friends & water dragons love these.',
   },
   crystal: {
     id: 'crystal',
@@ -146,7 +246,7 @@ export const EGGS: Record<string, EggDef> = {
     tapsNeeded: 80,
     species: ['bunbun', 'puppup', 'kitkit', 'chirpy', 'drago', 'fluffo'],
     colors: ['#ffecb3', '#ffab91', '#80deea'],
-    description: 'Can hatch any species. Ultra rare!',
+    description: 'Any species — best odds for Rainbow & Golden Dragos!',
   },
 };
 
@@ -447,6 +547,35 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: '🎨',
     reward: 100,
     check: (s) => Object.keys(ROOMS).every((id) => s.ownedDecor.includes(id)),
+  },
+  {
+    id: 'dragon_golden',
+    name: 'Gilded Scales',
+    description: 'Hatch a Golden Drago',
+    icon: '✨',
+    reward: 120,
+    check: (s) => s.pets.some((p) => p.species === 'drago' && p.variant === 'golden'),
+  },
+  {
+    id: 'dragon_rainbow',
+    name: 'Prism Roar',
+    description: 'Hatch a Rainbow Drago',
+    icon: '🌈',
+    reward: 250,
+    check: (s) => s.pets.some((p) => p.species === 'drago' && p.variant === 'rainbow'),
+  },
+  {
+    id: 'dragon_collector',
+    name: 'Dragon Keeper',
+    description: 'Own forest, water, and classic dragons',
+    icon: '🐉',
+    reward: 100,
+    check: (s) => {
+      const vars = new Set(
+        s.pets.filter((p) => p.species === 'drago').map((p) => p.variant ?? 'classic'),
+      );
+      return vars.has('classic') && vars.has('forest') && vars.has('water');
+    },
   },
 ];
 
