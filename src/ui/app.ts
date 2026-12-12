@@ -9,6 +9,7 @@ import {
   SHOP_ITEMS,
   SPECIES,
   STAGE_THRESHOLDS,
+  getPetCodex,
   petBreedLabel,
 } from '../game/data';
 import type { GameEngine } from '../game/engine';
@@ -252,6 +253,7 @@ export class App {
           <div class="top-actions">
             <button class="chip coin-chip" title="Coins">${coins} 💰</button>
             <button class="icon-btn" data-action="nav" data-panel="daily" title="Daily reward">🎁</button>
+            <button class="icon-btn" data-action="nav" data-panel="book" title="Pet Book">📖</button>
             <button class="icon-btn" data-action="nav" data-panel="achievements" title="Achievements">🏆</button>
             <button class="icon-btn" data-action="nav" data-panel="room" title="Room">🖼️</button>
             <button class="icon-btn" data-action="toggle-sound" title="Sound">${soundEnabled ? '🔊' : '🔇'}</button>
@@ -917,6 +919,69 @@ export class App {
       </section>`;
   }
 
+  private formatChance(n: number): string {
+    if (n >= 10) return `${n.toFixed(1)}%`;
+    if (n >= 1) return `${n.toFixed(2)}%`;
+    return `${n.toFixed(2)}%`;
+  }
+
+  private renderBook(): string {
+    const codex = getPetCodex();
+    const ownedKeys = new Set(
+      this.game.state.pets.map((p) =>
+        p.species === 'drago' ? `drago-${p.variant ?? 'classic'}` : p.species,
+      ),
+    );
+    const rarityLabel: Record<string, string> = {
+      ultra: 'Ultra Rare',
+      rare: 'Rare',
+      uncommon: 'Uncommon',
+      common: 'Common',
+    };
+
+    return `
+      <section class="panel scroll book-panel">
+        <header class="panel-head">
+          <h2>Pet Book</h2>
+          <p>Rarest at the top · most common at the bottom. Odds assume a random egg type.</p>
+        </header>
+        <div class="codex-book" aria-label="Pet rarity book">
+          ${codex
+            .map((entry, i) => {
+              const owned = ownedKeys.has(entry.id);
+              const mood = 'happy' as Mood;
+              return `
+              <article class="codex-page rarity-${entry.rarity} ${owned ? 'owned' : ''}">
+                <div class="codex-rank">#${i + 1}</div>
+                <div class="codex-art ${owned ? '' : 'silhouetted'}">
+                  ${renderPetSvg(entry.species, 'adult', mood, 96, entry.variant)}
+                </div>
+                <div class="codex-body">
+                  <div class="codex-title-row">
+                    <strong>${esc(entry.name)}</strong>
+                    <span class="codex-tier">${rarityLabel[entry.rarity]}</span>
+                  </div>
+                  <p class="codex-chance">${this.formatChance(entry.overallChance)} overall</p>
+                  <p class="muted tiny">${esc(entry.personality)}</p>
+                  <ul class="codex-eggs">
+                    ${entry.byEgg
+                      .slice()
+                      .sort((a, b) => b.chance - a.chance)
+                      .map(
+                        (e) =>
+                          `<li><span>${esc(e.eggName)}</span><span class="pct">${this.formatChance(e.chance)}</span></li>`,
+                      )
+                      .join('')}
+                  </ul>
+                  ${owned ? '<span class="codex-owned">Caught</span>' : '<span class="codex-missing">Not hatched yet</span>'}
+                </div>
+              </article>`;
+            })
+            .join('')}
+        </div>
+      </section>`;
+  }
+
   render(): void {
     let body = '';
     switch (this.panel) {
@@ -946,6 +1011,9 @@ export class App {
         break;
       case 'achievements':
         body = this.renderAchievements();
+        break;
+      case 'book':
+        body = this.renderBook();
         break;
       default:
         body = this.renderHome();

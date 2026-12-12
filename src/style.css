@@ -1152,6 +1152,172 @@ p {
   min-width: 140px;
 }
 
+/* —— Pet rarity book —— */
+.book-panel .panel-head p {
+  font-size: 0.82rem;
+}
+
+.codex-book {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-bottom: 0.5rem;
+}
+
+.codex-page {
+  display: grid;
+  grid-template-columns: auto 96px 1fr;
+  gap: 0.55rem 0.65rem;
+  align-items: start;
+  background: linear-gradient(135deg, #fffaf5 0%, #fff3e6 55%, #f7e8d5 100%);
+  border: 1px solid rgba(120, 90, 60, 0.18);
+  border-radius: 18px;
+  padding: 0.7rem 0.75rem;
+  box-shadow: 0 8px 20px rgba(42, 36, 32, 0.08);
+  position: relative;
+}
+
+.codex-page::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10%;
+  bottom: 10%;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: #c4a484;
+}
+
+.codex-page.rarity-ultra::before {
+  background: linear-gradient(180deg, #ff6b6b, #9775fa, #4dabf7);
+}
+
+.codex-page.rarity-rare::before {
+  background: #e8c547;
+}
+
+.codex-page.rarity-uncommon::before {
+  background: #7ec8e3;
+}
+
+.codex-page.rarity-common::before {
+  background: #81c784;
+}
+
+.codex-rank {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  padding-top: 0.35rem;
+  min-width: 1.6rem;
+}
+
+.codex-art {
+  line-height: 0;
+  filter: drop-shadow(0 4px 8px rgba(42, 36, 32, 0.12));
+}
+
+.codex-art.silhouetted {
+  filter: brightness(0) opacity(0.28);
+}
+
+.codex-art svg {
+  display: block;
+  width: 96px;
+  height: 96px;
+}
+
+.codex-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+
+.codex-title-row strong {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.codex-tier {
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(42, 36, 32, 0.08);
+  color: var(--ink-soft);
+}
+
+.rarity-ultra .codex-tier {
+  background: rgba(151, 117, 250, 0.2);
+  color: #6f42c1;
+}
+
+.rarity-rare .codex-tier {
+  background: rgba(232, 197, 71, 0.28);
+  color: #9a6b00;
+}
+
+.rarity-uncommon .codex-tier {
+  background: rgba(126, 200, 227, 0.3);
+  color: #1e6fa0;
+}
+
+.rarity-common .codex-tier {
+  background: rgba(129, 199, 132, 0.3);
+  color: #2e7d32;
+}
+
+.codex-chance {
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: var(--coral-deep);
+  margin: 0.15rem 0 0.2rem;
+}
+
+.codex-eggs {
+  list-style: none;
+  margin: 0.35rem 0 0.4rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.codex-eggs li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.55);
+  border-radius: 8px;
+  padding: 0.2rem 0.45rem;
+}
+
+.codex-eggs .pct {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.codex-owned,
+.codex-missing {
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.codex-owned {
+  color: var(--mint-deep);
+}
+
+.codex-missing {
+  color: rgba(92, 83, 76, 0.65);
+}
+
 /* —— Living room home —— */
 .panel.home.living {
   display: flex;
