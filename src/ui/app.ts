@@ -374,7 +374,7 @@ export class App {
     return `
       <div class="egg-card ${large ? 'large' : ''} ${ready ? 'ready' : ''}">
         <button class="egg-tap" data-egg-tap="${egg.id}" ${ready ? 'disabled' : ''}>
-          ${renderEggSvg(def.colors, !ready, large ? 140 : 96)}
+          ${renderEggSvg(egg.type, !ready, large ? 140 : 96)}
         </button>
         <div class="egg-info">
           <strong>${def.name}</strong>
@@ -481,7 +481,11 @@ export class App {
               const canAfford = this.game.state.coins >= item.price;
               return `
                 <article class="shop-card ${owned ? 'owned' : ''}">
-                  <div class="shop-icon">${item.icon}</div>
+                  <div class="shop-icon ${item.category === 'egg' ? 'shop-egg' : ''}">${
+                    item.category === 'egg' && item.eggType
+                      ? renderEggSvg(item.eggType, false, 52)
+                      : item.icon
+                  }</div>
                   <div class="shop-body">
                     <strong>${item.name}</strong>
                     <p>${item.description}</p>

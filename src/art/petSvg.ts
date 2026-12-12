@@ -1,5 +1,5 @@
 import { SPECIES } from '../game/data';
-import type { Mood, SpeciesId, Stage } from '../game/types';
+import type { EggTypeId, Mood, SpeciesId, Stage } from '../game/types';
 
 const STAGE_SCALE: Record<Stage, number> = {
   baby: 0.72,
@@ -320,24 +320,182 @@ export function renderPetSvg(
     </svg>`;
 }
 
+function eggShell(fill: string, extra = ''): string {
+  return `
+    <ellipse cx="50" cy="68" rx="32" ry="40" fill="${fill}" stroke="rgba(0,0,0,0.08)" stroke-width="2"/>
+    <ellipse cx="38" cy="48" rx="8" ry="12" fill="#fff" opacity="0.28"/>
+    ${extra}`;
+}
+
+function commonEgg(uid: string): string {
+  return `
+    <defs>
+      <linearGradient id="${uid}-g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#fff6ea"/>
+        <stop offset="55%" stop-color="#f0d2b0"/>
+        <stop offset="100%" stop-color="#d4a574"/>
+      </linearGradient>
+    </defs>
+    ${eggShell(
+      `url(#${uid}-g)`,
+      `
+      <ellipse cx="62" cy="72" rx="5" ry="4" fill="#c48a5a" opacity="0.55"/>
+      <ellipse cx="40" cy="82" rx="4.5" ry="3.5" fill="#b87948" opacity="0.5"/>
+      <ellipse cx="55" cy="55" rx="3.5" ry="3" fill="#c9956a" opacity="0.45"/>
+      <ellipse cx="44" cy="64" rx="3" ry="2.5" fill="#a86b3c" opacity="0.4"/>
+      <ellipse cx="58" cy="88" rx="3.2" ry="2.6" fill="#c48a5a" opacity="0.4"/>`,
+    )}`;
+}
+
+function mossEgg(uid: string): string {
+  return `
+    <defs>
+      <linearGradient id="${uid}-g" x1="0.2" y1="0" x2="0.9" y2="1">
+        <stop offset="0%" stop-color="#d7f0c8"/>
+        <stop offset="40%" stop-color="#7dcf6e"/>
+        <stop offset="100%" stop-color="#3d8f45"/>
+      </linearGradient>
+      <radialGradient id="${uid}-moss" cx="50%" cy="40%" r="60%">
+        <stop offset="0%" stop-color="#9ddd7a"/>
+        <stop offset="100%" stop-color="#4a9a4e"/>
+      </radialGradient>
+    </defs>
+    ${eggShell(`url(#${uid}-g)`)}
+    <!-- moss tufts wrapping the shell -->
+    <ellipse cx="28" cy="55" rx="10" ry="8" fill="url(#${uid}-moss)" opacity="0.95"/>
+    <ellipse cx="72" cy="62" rx="11" ry="9" fill="#5faf55" opacity="0.9"/>
+    <ellipse cx="50" cy="42" rx="14" ry="8" fill="#6fbf5f" opacity="0.85"/>
+    <ellipse cx="36" cy="88" rx="12" ry="8" fill="#4e9a48" opacity="0.9"/>
+    <ellipse cx="66" cy="90" rx="10" ry="7" fill="#5faf55" opacity="0.85"/>
+    <ellipse cx="48" cy="98" rx="9" ry="6" fill="#3d8f45" opacity="0.8"/>
+    <circle cx="32" cy="52" r="3" fill="#8fd87a"/>
+    <circle cx="70" cy="58" r="2.5" fill="#a8e890"/>
+    <circle cx="44" cy="40" r="2.2" fill="#c5f0a8"/>
+    <circle cx="58" cy="44" r="1.8" fill="#8fd87a"/>
+    <path d="M22 70 Q18 78 26 82" fill="none" stroke="#2e6b32" stroke-width="1.4" opacity="0.45"/>
+    <path d="M78 74 Q84 80 76 86" fill="none" stroke="#2e6b32" stroke-width="1.4" opacity="0.4"/>
+    <!-- tiny leaves -->
+    <ellipse cx="24" cy="60" rx="5" ry="2.5" fill="#2e7d32" transform="rotate(-35 24 60)" opacity="0.7"/>
+    <ellipse cx="76" cy="70" rx="5" ry="2.5" fill="#2e7d32" transform="rotate(30 76 70)" opacity="0.7"/>`;
+}
+
+function cloudEgg(uid: string): string {
+  return `
+    <defs>
+      <linearGradient id="${uid}-g" x1="0" y1="0" x2="0.3" y2="1">
+        <stop offset="0%" stop-color="#eaf7ff"/>
+        <stop offset="45%" stop-color="#7ec8f0"/>
+        <stop offset="100%" stop-color="#3a8fd4"/>
+      </linearGradient>
+    </defs>
+    ${eggShell(`url(#${uid}-g)`)}
+    <!-- soft sky bands -->
+    <path d="M22 60 Q50 52 78 64" fill="none" stroke="#fff" stroke-width="3" opacity="0.35"/>
+    <path d="M24 78 Q50 70 76 80" fill="none" stroke="#b3e5fc" stroke-width="2.5" opacity="0.55"/>
+    <!-- cloud puffs around the egg -->
+    <g class="egg-clouds" opacity="0.95">
+      <ellipse cx="22" cy="48" rx="9" ry="6" fill="#fff"/>
+      <ellipse cx="30" cy="46" rx="7" ry="5" fill="#fff"/>
+      <ellipse cx="26" cy="52" rx="8" ry="5" fill="#f5fbff"/>
+      <ellipse cx="78" cy="54" rx="10" ry="6.5" fill="#fff"/>
+      <ellipse cx="70" cy="52" rx="7" ry="5" fill="#fff"/>
+      <ellipse cx="74" cy="58" rx="8" ry="5" fill="#f5fbff"/>
+      <ellipse cx="50" cy="38" rx="11" ry="6" fill="#fff" opacity="0.9"/>
+      <ellipse cx="42" cy="40" rx="7" ry="4.5" fill="#fff"/>
+      <ellipse cx="58" cy="40" rx="7" ry="4.5" fill="#fff"/>
+    </g>
+    <circle cx="40" cy="72" r="2" fill="#fff" opacity="0.5"/>
+    <circle cx="60" cy="85" r="1.6" fill="#fff" opacity="0.45"/>`;
+}
+
+function crystalEgg(uid: string): string {
+  return `
+    <defs>
+      <linearGradient id="${uid}-g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#f3e5f5"/>
+        <stop offset="35%" stop-color="#ce93d8"/>
+        <stop offset="70%" stop-color="#9c27b0"/>
+        <stop offset="100%" stop-color="#6a1b9a"/>
+      </linearGradient>
+      <linearGradient id="${uid}-shine" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#fff" stop-opacity="0.85"/>
+        <stop offset="40%" stop-color="#fff" stop-opacity="0.15"/>
+        <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="${uid}-facet" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#e1bee7" stop-opacity="0.7"/>
+        <stop offset="100%" stop-color="#7b1fa2" stop-opacity="0.15"/>
+      </linearGradient>
+    </defs>
+    ${eggShell(`url(#${uid}-g)`)}
+    <!-- crystal facets -->
+    <path d="M50 30 L70 55 L50 70 L30 55 Z" fill="url(#${uid}-facet)" opacity="0.55"/>
+    <path d="M50 70 L72 78 L50 105 L28 78 Z" fill="#ab47bc" opacity="0.25"/>
+    <path d="M30 55 L50 70 L28 78 Z" fill="#fff" opacity="0.12"/>
+    <path d="M70 55 L50 70 L72 78 Z" fill="#4a148c" opacity="0.18"/>
+    <!-- shimmer sweep -->
+    <ellipse class="egg-shimmer" cx="40" cy="52" rx="10" ry="22" fill="url(#${uid}-shine)" transform="rotate(-18 40 52)"/>
+    <!-- sparkles -->
+    <g class="egg-sparkles">
+      <path d="M68 48 L70 54 L76 56 L70 58 L68 64 L66 58 L60 56 L66 54 Z" fill="#fff" opacity="0.9"/>
+      <path d="M34 78 L35.5 82 L39.5 83.5 L35.5 85 L34 89 L32.5 85 L28.5 83.5 L32.5 82 Z" fill="#f3e5f5" opacity="0.85"/>
+      <circle cx="58" cy="88" r="1.8" fill="#fff" opacity="0.75"/>
+      <circle cx="42" cy="44" r="1.4" fill="#fff" opacity="0.8"/>
+    </g>`;
+}
+
+function rainbowEgg(uid: string): string {
+  return `
+    <defs>
+      <linearGradient id="${uid}-g" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#ff6b6b"/>
+        <stop offset="18%" stop-color="#ffa94d"/>
+        <stop offset="36%" stop-color="#ffd43b"/>
+        <stop offset="54%" stop-color="#69db7c"/>
+        <stop offset="72%" stop-color="#4dabf7"/>
+        <stop offset="88%" stop-color="#9775fa"/>
+        <stop offset="100%" stop-color="#f783ac"/>
+      </linearGradient>
+      <radialGradient id="${uid}-glint" cx="35%" cy="30%" r="50%">
+        <stop offset="0%" stop-color="#fff" stop-opacity="0.7"/>
+        <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    ${eggShell(`url(#${uid}-g)`)}
+    <ellipse cx="40" cy="52" rx="14" ry="18" fill="url(#${uid}-glint)"/>
+    <!-- glitter dots -->
+    <g class="egg-glitter">
+      <circle cx="62" cy="48" r="1.6" fill="#fff"/>
+      <circle cx="70" cy="68" r="1.2" fill="#fff" opacity="0.9"/>
+      <circle cx="38" cy="78" r="1.4" fill="#fff"/>
+      <circle cx="55" cy="92" r="1.1" fill="#fff" opacity="0.85"/>
+      <circle cx="44" cy="50" r="1" fill="#fff" opacity="0.8"/>
+      <circle cx="60" cy="80" r="0.9" fill="#fff"/>
+      <path d="M32 58 L33.2 61 L36.2 62.2 L33.2 63.4 L32 66.4 L30.8 63.4 L27.8 62.2 L30.8 61 Z" fill="#fff" opacity="0.95"/>
+      <path d="M72 86 L73 88.5 L75.5 89.5 L73 90.5 L72 93 L71 90.5 L68.5 89.5 L71 88.5 Z" fill="#fff" opacity="0.9"/>
+      <path d="M48 40 L48.8 42 L50.8 42.8 L48.8 43.6 L48 45.6 L47.2 43.6 L45.2 42.8 L47.2 42 Z" fill="#fff"/>
+    </g>`;
+}
+
+const EGG_ART: Record<EggTypeId, (uid: string) => string> = {
+  common: commonEgg,
+  forest: mossEgg,
+  sky: cloudEgg,
+  crystal: crystalEgg,
+  rainbow: rainbowEgg,
+};
+
 export function renderEggSvg(
-  colors: [string, string, string],
+  type: EggTypeId,
   wobble = false,
   size = 120,
 ): string {
+  const uid = `e${Math.random().toString(36).slice(2, 8)}`;
+  const art = (EGG_ART[type] ?? commonEgg)(uid);
+  const fx =
+    type === 'crystal' ? ' crystal' : type === 'rainbow' ? ' rainbow' : type === 'sky' ? ' sky' : type === 'forest' ? ' moss' : '';
   return `
-    <svg class="egg-svg ${wobble ? 'wobble' : ''}" viewBox="0 0 100 120" width="${size}" height="${size * 1.2}" aria-hidden="true">
-      <defs>
-        <linearGradient id="eggGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="${colors[0]}"/>
-          <stop offset="55%" stop-color="${colors[1]}"/>
-          <stop offset="100%" stop-color="${colors[2]}"/>
-        </linearGradient>
-      </defs>
-      <ellipse cx="50" cy="68" rx="32" ry="40" fill="url(#eggGrad)" stroke="rgba(0,0,0,0.08)" stroke-width="2"/>
-      <ellipse cx="38" cy="48" rx="8" ry="12" fill="#fff" opacity="0.35"/>
-      <circle cx="62" cy="72" r="5" fill="${colors[2]}" opacity="0.45"/>
-      <circle cx="40" cy="80" r="4" fill="${colors[0]}" opacity="0.55"/>
-      <circle cx="55" cy="55" r="3.5" fill="${colors[2]}" opacity="0.4"/>
+    <svg class="egg-svg egg-${type}${fx}${wobble ? ' wobble' : ''}" viewBox="0 0 100 120" width="${size}" height="${size * 1.2}" aria-hidden="true">
+      ${art}
     </svg>`;
 }
