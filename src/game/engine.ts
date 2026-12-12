@@ -5,9 +5,10 @@ import {
   PET_NAMES,
   ROOMS,
   SHOP_ITEMS,
-  SPECIES,
   STAGE_THRESHOLDS,
   dayKey,
+  petBreedLabel,
+  pickDragonVariant,
 } from './data';
 import { loadGame, resetGame, saveGame } from './save';
 import type {
@@ -232,11 +233,13 @@ export class GameEngine {
 
         const def = EGGS[egg.type]!;
         const species = pick(def.species) as SpeciesId;
+        const variant = species === 'drago' ? pickDragonVariant(egg.type) : undefined;
         const usedNames = this.state.pets.map((p) => p.name);
         const pet: Pet = {
           id: crypto.randomUUID(),
           name: randomName(usedNames),
           species,
+          variant,
           stage: 'baby',
           bornAt: Date.now(),
           carePoints: 0,
@@ -256,8 +259,8 @@ export class GameEngine {
     );
     if (hatched) {
       const p = hatched as Pet;
-      const sp = SPECIES[p.species]!;
-      this.pushToast(`${p.name} the ${sp.name} hatched!`, 'success');
+      const breed = petBreedLabel(p.species, p.variant);
+      this.pushToast(`${p.name} the ${breed} hatched!`, 'success');
     }
     return hatched;
   }

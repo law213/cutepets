@@ -2,11 +2,13 @@ import { sfx } from '../audio/sounds';
 import { renderEggSvg, renderPetSvg } from '../art/petSvg';
 import {
   ACHIEVEMENTS,
+  DRAGON_VARIANTS,
   EGGS,
   ROOMS,
   SHOP_ITEMS,
   SPECIES,
   STAGE_THRESHOLDS,
+  petBreedLabel,
 } from '../game/data';
 import type { GameEngine } from '../game/engine';
 import type { Egg, Mood, PanelId, Pet, ShopItem } from '../game/types';
@@ -302,7 +304,7 @@ export class App {
     }
 
     const mood = this.game.getMood(pet) as Mood;
-    const species = SPECIES[pet.species]!;
+    const breed = petBreedLabel(pet.species, pet.variant);
     const nextStage =
       pet.stage === 'baby'
         ? STAGE_THRESHOLDS.child
@@ -324,13 +326,13 @@ export class App {
               <span class="edit-hint">✎</span>
             </button>
             <div class="pet-sub">
-              <span class="pill">${species.name}</span>
+              <span class="pill">${breed}</span>
               <span class="pill stage">${pet.stage}</span>
               <span class="pill mood">${mood}</span>
             </div>
           </div>
           <div class="pet-visual ${pet.isSleeping ? 'sleeping' : 'idle'} mood-${mood}">
-            ${renderPetSvg(pet.species, pet.stage, mood, 240)}
+            ${renderPetSvg(pet.species, pet.stage, mood, 240, pet.variant)}
           </div>
           ${
             nextStage
@@ -431,7 +433,13 @@ export class App {
       <section class="panel scroll">
         <header class="panel-head">
           <h2>Care for ${esc(pet.name)}</h2>
-          <p>${pet.isSleeping ? 'Sleeping — wake them to care.' : SPECIES[pet.species]!.personality}</p>
+          <p>${
+            pet.isSleeping
+              ? 'Sleeping — wake them to care.'
+              : pet.species === 'drago'
+                ? DRAGON_VARIANTS[pet.variant ?? 'classic']!.personality
+                : SPECIES[pet.species]!.personality
+          }</p>
         </header>
         <div class="care-actions">
           <button class="btn soft wide" data-action="bathe">🛁 Bathe (+clean)</button>
@@ -556,12 +564,12 @@ export class App {
               ? pets
                   .map((p) => {
                     const mood = this.game.getMood(p) as Mood;
-                    const sp = SPECIES[p.species]!;
+                    const breed = petBreedLabel(p.species, p.variant);
                     return `
                     <button class="pet-card ${p.id === activePetId ? 'active' : ''}" data-action="select-pet" data-id="${p.id}">
-                      <div class="pet-card-art">${renderPetSvg(p.species, p.stage, mood, 100)}</div>
+                      <div class="pet-card-art">${renderPetSvg(p.species, p.stage, mood, 100, p.variant)}</div>
                       <strong>${esc(p.name)}</strong>
-                      <span class="muted">${sp.name} · ${p.stage}</span>
+                      <span class="muted">${breed} · ${p.stage}</span>
                     </button>`;
                   })
                   .join('')

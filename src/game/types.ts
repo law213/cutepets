@@ -11,6 +11,8 @@ export type SpeciesId =
 
 export type EggTypeId = 'common' | 'forest' | 'sky' | 'crystal' | 'rainbow';
 
+export type DragonVariant = 'classic' | 'golden' | 'forest' | 'water' | 'rainbow';
+
 export type NeedKey = 'hunger' | 'happiness' | 'cleanliness' | 'energy' | 'health';
 
 export interface Needs {
@@ -25,6 +27,8 @@ export interface Pet {
   id: string;
   name: string;
   species: SpeciesId;
+  /** Color morph for dragons; ignored for other species. */
+  variant?: DragonVariant;
   stage: Stage;
   bornAt: number;
   carePoints: number;
