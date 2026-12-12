@@ -12,7 +12,9 @@ import {
   SHAKE_DRY_MS,
   SHOP_ITEMS,
   STAGE_THRESHOLDS,
+  cookedFoodId,
   getPetCodex,
+  isRawFoodId,
   petBreedLabel,
   petBreedPersonality,
   treasureForStreak,
@@ -27,6 +29,7 @@ type BathOverlay = 'none' | 'sink-menu' | 'wash-hands' | 'brush-teeth' | 'toilet
 type WashPhase = 'soap' | 'scrub' | 'rinse' | 'dry' | 'done';
 type ToiletPhase = 'sit' | 'going' | 'prompt';
 type BrushPhase = 'paste' | 'brush' | 'done';
+type FeedOverlay = 'none' | 'pick' | 'aim' | 'eating';
 
 const NEED_META: { key: keyof Pet['needs']; label: string; icon: string }[] = [
   { key: 'hunger', label: 'Hunger', icon: '🍽️' },
@@ -81,11 +84,21 @@ export class App {
   private lastActionAt = 0;
   private lastToastHtml = '';
   private cookTimer = 0;
+  private feedOverlay: FeedOverlay = 'none';
+  private feedItemId: string | null = null;
+  private feedPetId: string | null = null;
+  private feedCursor = { x: 0, y: 0 };
+  private feedEatTimer = 0;
 
   constructor(root: HTMLElement, game: GameEngine) {
     this.root = root;
     this.game = game;
     this.game.subscribe(() => {
+      // Keep feed aiming / eating overlay mounted across toast updates
+      if (this.feedOverlay !== 'none') {
+        this.patchChrome();
+        return;
+      }
       // Avoid wiping in-progress mini-games on toast/coin updates
       if (this.activeGame && this.panel === 'games') {
         this.patchChrome();
@@ -139,11 +152,77 @@ export class App {
     this.root.addEventListener('click', (e) => this.onClick(e));
     this.root.addEventListener('pointerdown', (e) => this.onPointer(e));
     this.root.addEventListener('pointermove', (e) => this.onBathPointerMove(e));
+    this.root.addEventListener('pointermove', (e) => this.onFeedPointerMove(e));
     this.root.addEventListener('pointermove', (e) => this.onFurnPointerMove(e));
     this.root.addEventListener('pointerup', (e) => this.onFurnPointerUp(e));
     this.root.addEventListener('pointercancel', (e) => this.onFurnPointerUp(e));
     window.setInterval(() => this.game.tick(), 1000);
     this.render();
+  }
+
+  private isFeedableItem(itemId: string): boolean {
+    if (isRawFoodId(itemId)) return !!this.game.foodDef(itemId);
+    const def = SHOP_ITEMS.find((i) => i.id === itemId);
+    return def?.category === 'food';
+  }
+
+  private feedItemMeta(): { name: string; icon: string } | null {
+    if (!this.feedItemId) return null;
+    const cooked = cookedFoodId(this.feedItemId);
+    const def = SHOP_ITEMS.find((i) => i.id === cooked);
+    if (!def) return null;
+    return {
+      name: isRawFoodId(this.feedItemId) ? `Raw ${def.name}` : def.name,
+      icon: def.icon,
+    };
+  }
+
+  private resetFeedFlow() {
+    if (this.feedEatTimer) {
+      window.clearTimeout(this.feedEatTimer);
+      this.feedEatTimer = 0;
+    }
+    this.feedOverlay = 'none';
+    this.feedItemId = null;
+    this.feedPetId = null;
+  }
+
+  private beginFeedPick(itemId: string) {
+    this.resetFeedFlow();
+    this.feedItemId = itemId;
+    this.feedOverlay = 'pick';
+    this.render();
+  }
+
+  private onFeedPointerMove(e: Event) {
+    if (this.feedOverlay !== 'aim' && this.feedOverlay !== 'eating') return;
+    const pe = e as PointerEvent;
+    this.feedCursor = { x: pe.clientX, y: pe.clientY };
+    const cursor = this.root.querySelector('#feed-cursor') as HTMLElement | null;
+    if (cursor) {
+      cursor.style.left = `${pe.clientX}px`;
+      cursor.style.top = `${pe.clientY}px`;
+      cursor.classList.remove('hidden');
+    }
+  }
+
+  private deliverFeed() {
+    if (this.feedOverlay !== 'aim' || !this.feedItemId || !this.feedPetId) return;
+    const itemId = this.feedItemId;
+    const petId = this.feedPetId;
+    // Mark eating first so toast emits don't remount and kill the particles
+    this.feedOverlay = 'eating';
+    if (!this.game.useItem(itemId, petId)) {
+      this.feedOverlay = 'aim';
+      this.render();
+      return;
+    }
+    sfx.feed(this.sound());
+    this.render();
+    this.feedEatTimer = window.setTimeout(() => {
+      this.resetFeedFlow();
+      this.render();
+    }, 1400);
   }
 
   private patchChrome(): void {
@@ -384,6 +463,7 @@ export class App {
         sfx.click(this.sound());
         this.closeGame();
         this.resetBathroomOverlay();
+        this.resetFeedFlow();
         this.decorateMode = false;
         this.dragFurnId = null;
         this.panel = el.dataset.panel as PanelId;
@@ -408,16 +488,49 @@ export class App {
         }
         break;
       case 'use-item':
-        if (id && this.game.useItem(id)) {
+        if (!id) break;
+        if (this.isFeedableItem(id)) {
+          sfx.click(this.sound());
+          this.beginFeedPick(id);
+          break;
+        }
+        if (this.game.useItem(id)) {
           const item = SHOP_ITEMS.find((i) => i.id === id);
-          if (item?.category === 'food') sfx.feed(this.sound());
-          else if (item?.category === 'toy') sfx.play(this.sound());
+          if (item?.category === 'toy') sfx.play(this.sound());
           else sfx.click(this.sound());
-          // Refresh inventory UIs (subscribe only patches chrome on these panels)
           if (this.panel === 'care' || this.panel === 'kitchen' || this.panel === 'pets') {
             this.render();
           }
         }
+        break;
+      case 'feed-pick-pet':
+        if (id && this.feedOverlay === 'pick' && this.feedItemId) {
+          const pet = this.game.state.pets.find((p) => p.id === id);
+          if (!pet || pet.isSleeping) {
+            this.game.pushToast(
+              pet ? `${pet.name} is sleeping…` : 'Pet not found',
+              'warn',
+            );
+            break;
+          }
+          sfx.click(this.sound());
+          this.feedPetId = pet.id;
+          this.game.setActivePet(pet.id);
+          this.feedOverlay = 'aim';
+          this.feedCursor = {
+            x: window.innerWidth / 2,
+            y: window.innerHeight * 0.35,
+          };
+          this.render();
+        }
+        break;
+      case 'feed-mouth':
+        this.deliverFeed();
+        break;
+      case 'feed-cancel':
+        sfx.click(this.sound());
+        this.resetFeedFlow();
+        this.render();
         break;
       case 'bathe':
         sfx.click(this.sound());
@@ -748,7 +861,88 @@ export class App {
             .join('')}
         </div>
 
+        ${this.renderFeedOverlay()}
         ${!this.game.state.tutorialDone ? this.tutorialOverlay(pet) : ''}
+      </div>`;
+  }
+
+  private renderFeedOverlay(): string {
+    if (this.feedOverlay === 'none' || !this.feedItemId) return '';
+    const food = this.feedItemMeta();
+    if (!food) return '';
+
+    if (this.feedOverlay === 'pick') {
+      const pets = this.game.state.pets;
+      return `
+        <div class="feed-modal" role="dialog" aria-label="Who to feed">
+          <div class="feed-modal-card">
+            <h3>Who gets the ${esc(food.name)}?</h3>
+            <p>Pick a pet to feed</p>
+            <div class="feed-pet-list">
+              ${pets
+                .map((p) => {
+                  const mood = this.game.getMood(p) as Mood;
+                  const asleep = p.isSleeping;
+                  return `
+                <button class="feed-pet-choice ${asleep ? 'asleep' : ''}" data-action="feed-pick-pet" data-id="${p.id}" ${
+                  asleep ? 'disabled' : ''
+                }>
+                  <span class="feed-pet-art">${renderPetSvg(p.species, p.stage, mood, 72, p.variant)}</span>
+                  <span class="feed-pet-meta">
+                    <strong>${esc(p.name)}</strong>
+                    <span class="muted tiny">${esc(petBreedLabel(p.species, p.variant))} · ${
+                      asleep ? 'Sleeping' : `Hungry ${Math.round(p.needs.hunger)}`
+                    }</span>
+                  </span>
+                  <span class="feed-pet-food" aria-hidden="true">${food.icon}</span>
+                </button>`;
+                })
+                .join('')}
+            </div>
+            <button class="btn ghost wide" data-action="feed-cancel">Cancel</button>
+          </div>
+        </div>`;
+    }
+
+    const pet =
+      this.game.state.pets.find((p) => p.id === this.feedPetId) ?? this.game.getActivePet();
+    if (!pet) return '';
+    const mood = this.game.getMood(pet) as Mood;
+    const eating = this.feedOverlay === 'eating';
+    const size = pet.stage === 'baby' ? 160 : pet.stage === 'child' ? 190 : 220;
+    return `
+      <div class="feed-modal feed-aim ${eating ? 'is-eating' : ''}" role="dialog" aria-label="Feed ${esc(pet.name)}">
+        <div class="feed-aim-card">
+          <h3>${eating ? `${esc(pet.name)} is eating!` : `Feed ${esc(pet.name)}`}</h3>
+          <p>${
+            eating
+              ? 'Yum! Crumbs everywhere!'
+              : `Drag the food to the glowing mouth, then tap`
+          }</p>
+          <div class="feed-stage">
+            <div class="feed-pet-stage ${eating ? 'chomping' : ''}">
+              ${renderPetSvg(pet.species, pet.stage, eating ? 'happy' : mood, size, pet.variant)}
+              <button class="feed-mouth-target" data-action="feed-mouth" title="Mouth" ${
+                eating ? 'disabled' : ''
+              } aria-label="Put food in mouth"></button>
+              ${
+                eating
+                  ? `<div class="mouth-particles" aria-hidden="true">
+                       <span></span><span></span><span></span><span></span><span></span>
+                       <span></span><span></span><span></span>
+                     </div>`
+                  : ''
+              }
+            </div>
+          </div>
+          ${eating ? '' : `<button class="btn ghost wide" data-action="feed-cancel">Cancel</button>`}
+        </div>
+        <div
+          class="feed-cursor ${eating ? 'eaten' : ''}"
+          id="feed-cursor"
+          style="left:${this.feedCursor.x}px; top:${this.feedCursor.y}px"
+          aria-hidden="true"
+        >${food.icon}</div>
       </div>`;
   }
 
@@ -1844,7 +2038,6 @@ export class App {
   }
 
   private renderKitchen(): string {
-    const pet = this.game.getActivePet();
     const fridge = this.game.fridgeItems();
     const cooked = this.game.cookedFoodItems();
     const busy = this.game.isOvenBusy();
@@ -1918,11 +2111,7 @@ export class App {
                     <div>${esc(item.name)} ×${item.qty}</div>
                     <div class="muted">Safe to feed</div>
                   </div>
-                  ${
-                    pet
-                      ? `<button class="btn soft" data-action="use-item" data-id="${item.id}">Feed</button>`
-                      : ''
-                  }
+                  <button class="btn soft" data-action="use-item" data-id="${item.id}">Feed…</button>
                 </div>`,
                       )
                       .join('')

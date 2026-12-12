@@ -753,8 +753,10 @@ export class GameEngine {
     return SHOP_ITEMS.find((i) => i.id === cookedFoodId(itemId) && i.category === 'food');
   }
 
-  useItem(itemId: string): boolean {
-    const pet = this.getActivePet();
+  useItem(itemId: string, petId?: string): boolean {
+    const pet = petId
+      ? this.state.pets.find((p) => p.id === petId) ?? null
+      : this.getActivePet();
     if (!pet) return false;
     if (pet.isSleeping) {
       this.pushToast(`${pet.name} is sleeping…`, 'warn');
@@ -773,6 +775,7 @@ export class GameEngine {
         () => {
           if (!this.consumeItem(itemId)) return;
           this.state.stats.totalFed += 1;
+          this.state.activePetId = pet.id;
           this.updatePet(pet.id, (p) => ({
             ...this.applyNeeds(p, {
               hunger: Math.round((def.effect?.hunger ?? 10) * 0.35),
@@ -795,6 +798,7 @@ export class GameEngine {
     this.mutate(
       () => {
         if (!this.consumeItem(itemId)) return;
+        this.state.activePetId = pet.id;
         this.updatePet(pet.id, (p) => {
           let next = this.applyNeeds(p, def.effect!);
           if (def.category === 'food') {
@@ -810,7 +814,7 @@ export class GameEngine {
           return next;
         });
       },
-      `Used ${def.name}`,
+      def.category === 'food' ? `${pet.name} enjoyed the ${def.name}!` : `Used ${def.name}`,
       'success',
     );
     return true;
