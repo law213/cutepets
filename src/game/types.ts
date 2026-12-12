@@ -1,0 +1,136 @@
+export type Stage = 'baby' | 'child' | 'adult';
+export type Mood = 'ecstatic' | 'happy' | 'okay' | 'sad' | 'sick' | 'sleeping';
+
+export type SpeciesId =
+  | 'bunbun'
+  | 'puppup'
+  | 'kitkit'
+  | 'chirpy'
+  | 'drago'
+  | 'fluffo';
+
+export type EggTypeId = 'common' | 'forest' | 'sky' | 'crystal' | 'rainbow';
+
+export type NeedKey = 'hunger' | 'happiness' | 'cleanliness' | 'energy' | 'health';
+
+export interface Needs {
+  hunger: number;
+  happiness: number;
+  cleanliness: number;
+  energy: number;
+  health: number;
+}
+
+export interface Pet {
+  id: string;
+  name: string;
+  species: SpeciesId;
+  stage: Stage;
+  bornAt: number;
+  carePoints: number;
+  needs: Needs;
+  isSleeping: boolean;
+  sleepUntil: number | null;
+  lastFedAt: number;
+  eggType: EggTypeId;
+}
+
+export interface Egg {
+  id: string;
+  type: EggTypeId;
+  startedAt: number;
+  hatchAt: number;
+  taps: number;
+  tapsNeeded: number;
+}
+
+export interface InventoryItem {
+  id: string;
+  qty: number;
+}
+
+export interface DailyRewardState {
+  lastClaimDay: string;
+  streak: number;
+}
+
+export interface GameStats {
+  eggsHatched: number;
+  totalFed: number;
+  gamesPlayed: number;
+  coinsEarned: number;
+  petsRaisedToAdult: number;
+  bathsGiven: number;
+  medicineUsed: number;
+}
+
+export interface GameState {
+  version: number;
+  coins: number;
+  pets: Pet[];
+  eggs: Egg[];
+  activePetId: string | null;
+  inventory: InventoryItem[];
+  ownedDecor: string[];
+  activeRoom: string;
+  achievements: Record<string, boolean>;
+  claimedAchievements: string[];
+  daily: DailyRewardState;
+  soundEnabled: boolean;
+  stats: GameStats;
+  createdAt: number;
+  lastTick: number;
+  tutorialDone: boolean;
+}
+
+export interface SpeciesDef {
+  id: SpeciesId;
+  name: string;
+  emoji: string;
+  colors: { primary: string; secondary: string; accent: string; blush: string };
+  personality: string;
+}
+
+export interface EggDef {
+  id: EggTypeId;
+  name: string;
+  price: number;
+  hatchMs: number;
+  tapsNeeded: number;
+  species: SpeciesId[];
+  colors: [string, string, string];
+  description: string;
+}
+
+export interface ShopItem {
+  id: string;
+  name: string;
+  category: 'food' | 'toy' | 'decor' | 'egg' | 'medicine';
+  price: number;
+  description: string;
+  icon: string;
+  effect?: Partial<Needs> & { energy?: number };
+  eggType?: EggTypeId;
+  roomId?: string;
+  stackable?: boolean;
+}
+
+export interface AchievementDef {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  reward: number;
+  check: (state: GameState) => boolean;
+}
+
+export type PanelId =
+  | 'home'
+  | 'care'
+  | 'shop'
+  | 'games'
+  | 'eggs'
+  | 'pets'
+  | 'room'
+  | 'achievements'
+  | 'daily';
