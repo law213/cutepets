@@ -2933,11 +2933,12 @@ p {
   animation: bath-fade 0.2s ease;
 }
 
-/* Keep the bathroom scene visible — pet stays on toilet / in tub */
+/* Keep fixtures visible — sheet sits under the alerts so toilet/tub stay clear */
 .bath-modal.bath-modal-sheet {
-  background: linear-gradient(180deg, transparent 0%, transparent 42%, rgba(30, 40, 45, 0.35) 100%);
-  place-items: end center;
-  padding: 0.65rem 0.75rem 0.85rem;
+  background: linear-gradient(180deg, rgba(30, 40, 45, 0.2) 0%, transparent 28%, transparent 100%);
+  place-items: start center;
+  align-content: start;
+  padding: 0.45rem 0.65rem 0.5rem;
   pointer-events: none;
 }
 

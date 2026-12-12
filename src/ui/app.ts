@@ -512,6 +512,11 @@ export class App {
           this.render();
         }
         break;
+      case 'scrub-tub':
+        if (this.bathOverlay === 'tub-scrub' && this.tubPhase === 'scrub') {
+          this.scrubTub(8);
+        }
+        break;
       case 'dry-towel':
         if (id && this.game.dryWithTowel(id)) {
           sfx.clean(this.sound());
