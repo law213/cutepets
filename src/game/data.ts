@@ -3,11 +3,23 @@ import type {
   DragonVariant,
   EggDef,
   EggTypeId,
+  FurnitureTypeId,
   GameState,
   ShopItem,
   SpeciesDef,
   SpeciesId,
 } from './types';
+
+export type FurnitureDef = {
+  id: FurnitureTypeId;
+  name: string;
+  price: number;
+  icon: string;
+  description: string;
+  zone: 'wall' | 'floor';
+  defaultX: number;
+  defaultY: number;
+};
 
 export const SAVE_KEY = 'cutepets-save-v1';
 export const SAVE_VERSION = 1;
@@ -41,6 +53,69 @@ export const HUNGER_THOUGHTS: Record<string, string> = {
 };
 
 export const SCOOPER_ID = 'tool_scooper';
+
+export const FURNITURE: Record<FurnitureTypeId, FurnitureDef> = {
+  couch: {
+    id: 'couch',
+    name: 'Cozy Couch',
+    price: 60,
+    icon: '🛋️',
+    description: 'A soft teal sofa for lounging',
+    zone: 'floor',
+    defaultX: 22,
+    defaultY: 72,
+  },
+  rug: {
+    id: 'rug',
+    name: 'Sunny Rug',
+    price: 35,
+    icon: '🟧',
+    description: 'Warm oval rug for the floor',
+    zone: 'floor',
+    defaultX: 55,
+    defaultY: 58,
+  },
+  plant: {
+    id: 'plant',
+    name: 'Leafy Plant',
+    price: 28,
+    icon: '🪴',
+    description: 'A friendly corner plant',
+    zone: 'wall',
+    defaultX: 88,
+    defaultY: 70,
+  },
+  shelf: {
+    id: 'shelf',
+    name: 'Wall Shelf',
+    price: 40,
+    icon: '📚',
+    description: 'Tiny shelf with colorful orbs',
+    zone: 'wall',
+    defaultX: 78,
+    defaultY: 35,
+  },
+  lamp: {
+    id: 'lamp',
+    name: 'Glow Lamp',
+    price: 32,
+    icon: '💡',
+    description: 'Soft floor lamp light',
+    zone: 'floor',
+    defaultX: 88,
+    defaultY: 55,
+  },
+  table: {
+    id: 'table',
+    name: 'Snack Table',
+    price: 45,
+    icon: '🪑',
+    description: 'Little table for treats',
+    zone: 'floor',
+    defaultX: 48,
+    defaultY: 78,
+  },
+};
 
 /** Coins lost per hour for each sad pet. */
 export const SAD_COIN_DRAIN_PER_HOUR = 14;
@@ -583,6 +658,18 @@ export const SHOP_ITEMS: ShopItem[] = [
     icon: '🧹',
     stackable: false,
   },
+  ...Object.values(FURNITURE).map(
+    (f): ShopItem => ({
+      id: `furn_${f.id}`,
+      name: f.name,
+      category: 'furniture',
+      price: f.price,
+      description: f.description,
+      icon: f.icon,
+      furnitureType: f.id,
+      stackable: false,
+    }),
+  ),
   ...Object.values(ROOMS)
     .filter((r) => r.price > 0)
     .map(
@@ -825,6 +912,8 @@ export function createInitialState(): GameState {
       { id: 'medicine_basic', qty: 1 },
     ],
     ownedDecor: ['meadow'],
+    ownedFurniture: [],
+    placedFurniture: [],
     activeRoom: 'meadow',
     achievements: {},
     claimedAchievements: [],

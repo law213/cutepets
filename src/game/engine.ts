@@ -5,6 +5,7 @@ import {
   DOCTOR_COST,
   EGGS,
   DIRTY_THRESHOLD,
+  FURNITURE,
   HANDS_DIRTY_DOCTOR_MS,
   HANDS_DIRTY_SICK_MS,
   HUNGER_THOUGHT_THRESHOLD,
@@ -29,6 +30,7 @@ import type {
   Egg,
   EggTypeId,
   FloorMess,
+  FurnitureTypeId,
   GameState,
   Mood,
   NeedKey,
@@ -867,6 +869,30 @@ export class GameEngine {
       return true;
     }
 
+    if (def.category === 'furniture' && def.furnitureType) {
+      const type = def.furnitureType;
+      if (this.state.ownedFurniture.includes(type)) {
+        this.pushToast('Already owned!', 'warn');
+        return false;
+      }
+      const furn = FURNITURE[type]!;
+      this.mutate(
+        () => {
+          this.state.coins -= def.price;
+          this.state.ownedFurniture.push(type);
+          this.state.placedFurniture.push({
+            id: crypto.randomUUID(),
+            type,
+            x: furn.defaultX,
+            y: furn.defaultY,
+          });
+        },
+        `Bought ${def.name}! Place it with Decorate.`,
+        'success',
+      );
+      return true;
+    }
+
     if (def.category === 'egg' && def.eggType) {
       this.mutate(
         () => {
@@ -916,6 +942,22 @@ export class GameEngine {
     this.mutate(() => {
       this.state.activeRoom = roomId;
     }, `Room: ${ROOMS[roomId]?.name ?? roomId}`);
+  }
+
+  moveFurniture(placedId: string, x: number, y: number): void {
+    const piece = this.state.placedFurniture.find((p) => p.id === placedId);
+    if (!piece) return;
+    const nextX = clamp(x, 6, 94);
+    const nextY = clamp(y, 8, 92);
+    if (piece.x === nextX && piece.y === nextY) return;
+    this.mutate(() => {
+      piece.x = nextX;
+      piece.y = nextY;
+    });
+  }
+
+  furnitureZone(type: FurnitureTypeId): 'wall' | 'floor' {
+    return FURNITURE[type]?.zone ?? 'floor';
   }
 
   addCoins(amount: number, reason?: string): void {

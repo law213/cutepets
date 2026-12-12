@@ -33,6 +33,16 @@ export interface FloorMess {
   createdAt: number;
 }
 
+export type FurnitureTypeId = 'couch' | 'rug' | 'plant' | 'shelf' | 'lamp' | 'table';
+
+export interface PlacedFurniture {
+  id: string;
+  type: FurnitureTypeId;
+  /** Percent position in wall or floor zone. */
+  x: number;
+  y: number;
+}
+
 export interface Pet {
   id: string;
   name: string;
@@ -100,6 +110,10 @@ export interface GameState {
   activePetId: string | null;
   inventory: InventoryItem[];
   ownedDecor: string[];
+  /** Furniture types unlocked via the shop. */
+  ownedFurniture: FurnitureTypeId[];
+  /** Furniture currently placed in the living room. */
+  placedFurniture: PlacedFurniture[];
   activeRoom: string;
   achievements: Record<string, boolean>;
   claimedAchievements: string[];
@@ -133,13 +147,14 @@ export interface EggDef {
 export interface ShopItem {
   id: string;
   name: string;
-  category: 'food' | 'toy' | 'decor' | 'egg' | 'medicine' | 'tool';
+  category: 'food' | 'toy' | 'decor' | 'egg' | 'medicine' | 'tool' | 'furniture';
   price: number;
   description: string;
   icon: string;
   effect?: Partial<Needs> & { energy?: number };
   eggType?: EggTypeId;
   roomId?: string;
+  furnitureType?: FurnitureTypeId;
   stackable?: boolean;
 }
 
