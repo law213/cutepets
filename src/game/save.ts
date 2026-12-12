@@ -1,5 +1,5 @@
 import { createInitialState, SAVE_KEY, SAVE_VERSION } from './data';
-import type { GameState, Pet } from './types';
+import type { FurnitureTypeId, GameState, Pet, PlacedFurniture } from './types';
 
 function normalizePet(pet: Pet, fallbackTime: number): Pet {
   return {
@@ -37,6 +37,12 @@ export function loadGame(): GameState {
       eggs: Array.isArray(parsed.eggs) ? parsed.eggs : [],
       messes: Array.isArray(parsed.messes) ? parsed.messes : [],
       ownedDecor: Array.isArray(parsed.ownedDecor) ? parsed.ownedDecor : ['meadow'],
+      ownedFurniture: Array.isArray(parsed.ownedFurniture)
+        ? (parsed.ownedFurniture as FurnitureTypeId[])
+        : [],
+      placedFurniture: Array.isArray(parsed.placedFurniture)
+        ? (parsed.placedFurniture as PlacedFurniture[])
+        : [],
       achievements: parsed.achievements ?? {},
       claimedAchievements: Array.isArray(parsed.claimedAchievements)
         ? parsed.claimedAchievements

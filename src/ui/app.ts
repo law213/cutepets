@@ -7,6 +7,7 @@ import {
   DOCTOR_COST,
   DRAGON_VARIANTS,
   EGGS,
+  FURNITURE,
   HUNGER_THOUGHTS,
   ROOMS,
   SHOP_ITEMS,
@@ -17,7 +18,7 @@ import {
   treasureForStreak,
 } from '../game/data';
 import type { GameEngine } from '../game/engine';
-import type { Egg, Mood, PanelId, Pet, ShopItem } from '../game/types';
+import type { Egg, Mood, PanelId, Pet, PlacedFurniture, ShopItem } from '../game/types';
 import { MINI_GAMES, mountMiniGame, type MiniGameId } from '../minigames/games';
 
 type WalkState = { x: number; y: number; vx: number; facing: 1 | -1; bob: number };
@@ -66,6 +67,8 @@ export class App {
   private brushPhase: BrushPhase = 'paste';
   private brushProgress = 0;
   private pasteApplied = false;
+  private decorateMode = false;
+  private dragFurnId: string | null = null;
 
   constructor(root: HTMLElement, game: GameEngine) {
     this.root = root;
@@ -79,7 +82,7 @@ export class App {
       // Keep living-room walkers mounted; only refresh overlays/chrome
       if (this.panel === 'home' && this.root.querySelector('.living-room')) {
         this.patchChrome();
-        this.patchLivingRoom();
+        if (!this.dragFurnId) this.patchLivingRoom();
         return;
       }
       // Keep bathroom mini-games mounted
@@ -98,6 +101,9 @@ export class App {
     this.root.addEventListener('click', (e) => this.onClick(e));
     this.root.addEventListener('pointerdown', (e) => this.onPointer(e));
     this.root.addEventListener('pointermove', (e) => this.onBathPointerMove(e));
+    this.root.addEventListener('pointermove', (e) => this.onFurnPointerMove(e));
+    this.root.addEventListener('pointerup', (e) => this.onFurnPointerUp(e));
+    this.root.addEventListener('pointercancel', (e) => this.onFurnPointerUp(e));
     window.setInterval(() => this.game.tick(), 1000);
     this.render();
   }
@@ -118,6 +124,13 @@ export class App {
   }
 
   private onPointer(e: Event) {
+    const furn = (e.target as HTMLElement).closest('[data-furn-id]') as HTMLElement | null;
+    if (furn && this.decorateMode) {
+      e.preventDefault();
+      this.dragFurnId = furn.dataset.furnId ?? null;
+      furn.setPointerCapture?.((e as PointerEvent).pointerId);
+      return;
+    }
     const scrub = (e.target as HTMLElement).closest('[data-action="scrub-hands"]') as HTMLElement | null;
     if (scrub && this.bathOverlay === 'wash-hands' && this.washPhase === 'scrub') {
       this.scrubHands(8);
@@ -149,6 +162,49 @@ export class App {
     if (brush && this.bathOverlay === 'brush-teeth' && this.brushPhase === 'brush') {
       this.scrubTeeth(1.8);
     }
+  }
+
+  private onFurnPointerMove(e: Event) {
+    if (!this.decorateMode || !this.dragFurnId) return;
+    const pe = e as PointerEvent;
+    const piece = this.game.state.placedFurniture.find((p) => p.id === this.dragFurnId);
+    if (!piece) return;
+    const zone = this.game.furnitureZone(piece.type);
+    const host = this.root.querySelector(
+      zone === 'wall' ? '.living-wall' : '.living-floor',
+    ) as HTMLElement | null;
+    if (!host) return;
+    const rect = host.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = ((pe.clientX - rect.left) / rect.width) * 100;
+    const y = ((pe.clientY - rect.top) / rect.height) * 100;
+    const el = this.root.querySelector(
+      `[data-furn-id="${this.dragFurnId}"]`,
+    ) as HTMLElement | null;
+    if (el) {
+      el.style.left = `${Math.max(6, Math.min(94, x))}%`;
+      el.style.top = `${Math.max(8, Math.min(92, y))}%`;
+    }
+  }
+
+  private onFurnPointerUp(e: Event) {
+    if (!this.decorateMode || !this.dragFurnId) return;
+    const pe = e as PointerEvent;
+    const piece = this.game.state.placedFurniture.find((p) => p.id === this.dragFurnId);
+    const id = this.dragFurnId;
+    this.dragFurnId = null;
+    if (!piece) return;
+    const zone = this.game.furnitureZone(piece.type);
+    const host = this.root.querySelector(
+      zone === 'wall' ? '.living-wall' : '.living-floor',
+    ) as HTMLElement | null;
+    if (!host) return;
+    const rect = host.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = ((pe.clientX - rect.left) / rect.width) * 100;
+    const y = ((pe.clientY - rect.top) / rect.height) * 100;
+    this.game.moveFurniture(id, x, y);
+    sfx.click(this.sound());
   }
 
   private scrubHands(amount: number) {
@@ -212,6 +268,8 @@ export class App {
         sfx.click(this.sound());
         this.closeGame();
         this.resetBathroomOverlay();
+        this.decorateMode = false;
+        this.dragFurnId = null;
         this.panel = el.dataset.panel as PanelId;
         this.render();
         break;
@@ -308,7 +366,18 @@ export class App {
         if (this.game.putToSleep()) sfx.sleep(this.sound());
         break;
       case 'scoop':
+        if (this.decorateMode) break;
         if (id && this.game.scoopMess(id)) sfx.scoop(this.sound());
+        break;
+      case 'decorate-toggle':
+        sfx.click(this.sound());
+        this.decorateMode = !this.decorateMode;
+        this.dragFurnId = null;
+        if (this.decorateMode && this.walkRaf) {
+          window.cancelAnimationFrame(this.walkRaf);
+          this.walkRaf = 0;
+        }
+        this.render();
         break;
       case 'buy':
         if (id && this.game.buyItem(id)) sfx.buy(this.sound());
@@ -589,10 +658,36 @@ export class App {
         style="left:${m.x}%; top:${m.y}%"
         title="${this.game.hasScooper() ? 'Scoop it up' : 'Need a Poop Scooper!'}"
       >
-        <span class="mess-pile" aria-hidden="true"></span>
+        <span class="mess-swirl" aria-hidden="true">
+          <span class="swirl-scoop s3"></span>
+          <span class="swirl-scoop s2"></span>
+          <span class="swirl-scoop s1"></span>
+          <span class="swirl-peak"></span>
+        </span>
       </button>`,
       )
       .join('');
+  }
+
+  private furnitureMarkup(zone: 'wall' | 'floor'): string {
+    return this.game.state.placedFurniture
+      .filter((p) => this.game.furnitureZone(p.type) === zone)
+      .map((p) => this.furnPieceMarkup(p))
+      .join('');
+  }
+
+  private furnPieceMarkup(p: PlacedFurniture): string {
+    const def = FURNITURE[p.type]!;
+    return `
+      <div
+        class="furn-piece furn-${p.type} ${this.decorateMode ? 'movable' : ''}"
+        data-furn-id="${p.id}"
+        style="left:${p.x}%; top:${p.y}%"
+        title="${this.decorateMode ? `Drag to move ${def.name}` : def.name}"
+      >
+        <span class="furn-visual" aria-hidden="true"></span>
+        ${this.decorateMode ? `<span class="furn-label">${esc(def.name)}</span>` : ''}
+      </div>`;
   }
 
   private homeDock(pet: Pet): string {
@@ -632,6 +727,9 @@ export class App {
           <button class="btn soft" data-action="nav" data-panel="care">Care</button>
           <button class="btn soft" data-action="bathe" data-id="${pet.id}">🛁 Bath</button>
           <button class="btn soft" data-action="sleep">${pet.isSleeping ? 'Wake' : 'Sleep'}</button>
+          <button class="btn soft ${this.decorateMode ? 'active-decor' : ''}" data-action="decorate-toggle">
+            ${this.decorateMode ? 'Done' : 'Decorate'}
+          </button>
           <button class="btn primary" data-action="nav" data-panel="games">Play</button>
         </div>
       </div>`;
@@ -704,8 +802,25 @@ export class App {
 
       // Refresh messes
       floor.querySelectorAll('.floor-mess').forEach((n) => n.remove());
-      floor.insertAdjacentHTML('beforeend', this.messMarkup());
+      if (!this.decorateMode) {
+        floor.insertAdjacentHTML('beforeend', this.messMarkup());
+      }
+
+      // Refresh floor furniture (skip while dragging)
+      if (!this.dragFurnId) {
+        floor.querySelectorAll('.furn-piece').forEach((n) => n.remove());
+        floor.insertAdjacentHTML('afterbegin', this.furnitureMarkup('floor'));
+      }
     }
+
+    const wall = this.root.querySelector('.living-wall');
+    if (wall && !this.dragFurnId) {
+      wall.querySelectorAll('.furn-piece').forEach((n) => n.remove());
+      wall.insertAdjacentHTML('beforeend', this.furnitureMarkup('wall'));
+    }
+
+    const roomEl = this.root.querySelector('.living-room');
+    roomEl?.classList.toggle('decorating', this.decorateMode);
 
     const banner = this.root.querySelector('.mess-banner');
     const messCount = this.game.state.messes.length;
@@ -749,9 +864,10 @@ export class App {
     const messCount = this.game.state.messes.length;
     const hasScooper = this.game.hasScooper();
 
+    const placed = this.game.state.placedFurniture.length;
     return `
       <section class="panel home living">
-        <div class="mess-banner ${messCount ? '' : 'hidden'}">
+        <div class="mess-banner ${messCount && !this.decorateMode ? '' : 'hidden'}">
           ${
             messCount
               ? hasScooper
@@ -761,17 +877,22 @@ export class App {
               : ''
           }
         </div>
-        <div class="living-room" aria-label="Living room">
+        ${
+          this.decorateMode
+            ? `<div class="decorate-banner">Drag furniture to rearrange · ${placed ? `${placed} piece${placed > 1 ? 's' : ''}` : 'Buy furniture in the shop'}</div>`
+            : !placed
+              ? `<div class="empty-house-hint">Empty house — buy furniture in the Shop, then tap Decorate</div>`
+              : ''
+        }
+        <div class="living-room ${this.decorateMode ? 'decorating' : ''}" aria-label="Living room">
           <div class="living-wall">
             <div class="living-window"></div>
-            <div class="living-shelf"></div>
-            <div class="living-plant"></div>
+            ${this.furnitureMarkup('wall')}
           </div>
           <div class="living-floor">
-            <div class="living-rug"></div>
-            <div class="living-couch" aria-hidden="true"></div>
+            ${this.furnitureMarkup('floor')}
             ${pets.map((p) => this.roomPetMarkup(p, active.id)).join('')}
-            ${this.messMarkup()}
+            ${this.decorateMode ? '' : this.messMarkup()}
           </div>
         </div>
         <div class="home-dock-host">
@@ -1093,6 +1214,7 @@ export class App {
       { id: 'toy', label: 'Toys' },
       { id: 'medicine', label: 'Meds' },
       { id: 'tool', label: 'Tools' },
+      { id: 'furniture', label: 'Furniture' },
       { id: 'decor', label: 'Rooms' },
       { id: 'egg', label: 'Eggs' },
     ];
@@ -1101,7 +1223,7 @@ export class App {
       <section class="panel scroll">
         <header class="panel-head">
           <h2>Shop</h2>
-          <p>Spend coins on treats, toys, tools, rooms & eggs</p>
+          <p>Spend coins on treats, toys, furniture, rooms & eggs</p>
         </header>
         <div class="tabs">
           ${tabs
@@ -1118,6 +1240,9 @@ export class App {
                 (item.category === 'decor' &&
                   item.roomId &&
                   this.game.state.ownedDecor.includes(item.roomId)) ||
+                (item.category === 'furniture' &&
+                  item.furnitureType &&
+                  this.game.state.ownedFurniture.includes(item.furnitureType)) ||
                 (item.category === 'tool' &&
                   !item.stackable &&
                   this.game.inventoryQty(item.id) > 0) ||
@@ -1427,7 +1552,7 @@ export class App {
     const wasGame = this.activeGame && this.cleanupGame;
     this.root.innerHTML = this.shell(body);
 
-    if (this.panel === 'home' && this.root.querySelector('.living-room')) {
+    if (this.panel === 'home' && this.root.querySelector('.living-room') && !this.decorateMode) {
       this.startWalking();
     } else if (this.walkRaf) {
       window.cancelAnimationFrame(this.walkRaf);
