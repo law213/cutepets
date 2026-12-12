@@ -252,33 +252,31 @@ function chirpy(mood: Mood, stage: Stage): string {
 function dragoEyes(mood: Mood): string {
   if (mood === 'sleeping') {
     return `
-      <path d="M-20 -12 Q-12 -7 -4 -12" fill="none" stroke="#2a4034" stroke-width="2.4" stroke-linecap="round"/>
-      <path d="M4 -12 Q12 -7 20 -12" fill="none" stroke="#2a4034" stroke-width="2.4" stroke-linecap="round"/>
-      <text x="28" y="-36" font-size="13" fill="#2a4034" opacity="0.65">z</text>
-      <text x="36" y="-48" font-size="9" fill="#2a4034" opacity="0.45">z</text>`;
+      <path d="M-20 -10 Q-12 -5 -4 -10" fill="none" stroke="#3d2c29" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M4 -10 Q12 -5 20 -10" fill="none" stroke="#3d2c29" stroke-width="2.4" stroke-linecap="round"/>
+      <text x="28" y="-34" font-size="13" fill="#3d2c29" opacity="0.65">z</text>
+      <text x="36" y="-46" font-size="9" fill="#3d2c29" opacity="0.45">z</text>`;
   }
   const extras =
     mood === 'sick'
-      ? `<circle cx="26" cy="-26" r="7" fill="#9ad4b4" opacity="0.75"/>`
+      ? `<circle cx="26" cy="-24" r="7" fill="#9ad4b4" opacity="0.75"/>`
       : mood === 'sad'
-        ? `<path d="M-26 -4 Q-28 4 -24 10" fill="none" stroke="#7ec8e3" stroke-width="2" opacity="0.85"/>`
+        ? `<path d="M-26 -2 Q-28 6 -24 12" fill="none" stroke="#7ec8e3" stroke-width="2" opacity="0.85"/>`
         : mood === 'ecstatic' || mood === 'happy'
-          ? `<ellipse cx="-22" cy="0" rx="5.5" ry="4" fill="var(--blush)" opacity="0.65"/>
-             <ellipse cx="22" cy="0" rx="5.5" ry="4" fill="var(--blush)" opacity="0.65"/>`
+          ? `<ellipse cx="-22" cy="2" rx="5.5" ry="4" fill="var(--blush)" opacity="0.7"/>
+             <ellipse cx="22" cy="2" rx="5.5" ry="4" fill="var(--blush)" opacity="0.7"/>`
           : '';
-  const eyeY = mood === 'sad' ? -8 : -12;
-  // Soft dragon eyes with warm iris
+  const eyeY = mood === 'sad' ? -6 : -10;
+  // Soft friendly eyes like the other pets — round dark pupils, lots of sparkle, gentle lids
   return `
-    <ellipse cx="-14" cy="${eyeY}" rx="8" ry="9.5" fill="#1e3328"/>
-    <ellipse cx="14" cy="${eyeY}" rx="8" ry="9.5" fill="#1e3328"/>
-    <ellipse cx="-14" cy="${eyeY}" rx="5.5" ry="6.5" fill="#3d6b4f"/>
-    <ellipse cx="14" cy="${eyeY}" rx="5.5" ry="6.5" fill="#3d6b4f"/>
-    <ellipse cx="-14" cy="${eyeY}" rx="3.2" ry="4" fill="#1a2e22"/>
-    <ellipse cx="14" cy="${eyeY}" rx="3.2" ry="4" fill="#1a2e22"/>
-    <ellipse cx="-11.5" cy="${eyeY - 3}" rx="2.6" ry="3" fill="#fff"/>
-    <ellipse cx="16.5" cy="${eyeY - 3}" rx="2.6" ry="3" fill="#fff"/>
-    <circle cx="-15.5" cy="${eyeY + 2}" r="1.1" fill="#fff" opacity="0.65"/>
-    <circle cx="12.5" cy="${eyeY + 2}" r="1.1" fill="#fff" opacity="0.65"/>
+    <ellipse cx="-13" cy="${eyeY}" rx="8.5" ry="10" fill="#3d2c29"/>
+    <ellipse cx="13" cy="${eyeY}" rx="8.5" ry="10" fill="#3d2c29"/>
+    <ellipse cx="-10" cy="${eyeY - 3}" rx="3.2" ry="3.6" fill="#fff"/>
+    <ellipse cx="16" cy="${eyeY - 3}" rx="3.2" ry="3.6" fill="#fff"/>
+    <circle cx="-14.5" cy="${eyeY + 2}" r="1.5" fill="#fff" opacity="0.8"/>
+    <circle cx="11.5" cy="${eyeY + 2}" r="1.5" fill="#fff" opacity="0.8"/>
+    <path d="M-22 ${eyeY - 8} Q-13 ${eyeY - 14} -4 ${eyeY - 8}" fill="none" stroke="${SPECIES.drago!.colors.accent}" stroke-width="2.2" stroke-linecap="round" opacity="0.35"/>
+    <path d="M4 ${eyeY - 8} Q13 ${eyeY - 14} 22 ${eyeY - 8}" fill="none" stroke="${SPECIES.drago!.colors.accent}" stroke-width="2.2" stroke-linecap="round" opacity="0.35"/>
     ${extras}`;
 }
 
