@@ -249,23 +249,157 @@ function chirpy(mood: Mood, stage: Stage): string {
     </g>`;
 }
 
+function dragoEyes(mood: Mood): string {
+  if (mood === 'sleeping') {
+    return `
+      <path d="M-20 -12 Q-12 -7 -4 -12" fill="none" stroke="#2a4034" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M4 -12 Q12 -7 20 -12" fill="none" stroke="#2a4034" stroke-width="2.4" stroke-linecap="round"/>
+      <text x="28" y="-36" font-size="13" fill="#2a4034" opacity="0.65">z</text>
+      <text x="36" y="-48" font-size="9" fill="#2a4034" opacity="0.45">z</text>`;
+  }
+  const extras =
+    mood === 'sick'
+      ? `<circle cx="26" cy="-26" r="7" fill="#9ad4b4" opacity="0.75"/>`
+      : mood === 'sad'
+        ? `<path d="M-26 -4 Q-28 4 -24 10" fill="none" stroke="#7ec8e3" stroke-width="2" opacity="0.85"/>`
+        : mood === 'ecstatic' || mood === 'happy'
+          ? `<ellipse cx="-22" cy="0" rx="5.5" ry="4" fill="var(--blush)" opacity="0.65"/>
+             <ellipse cx="22" cy="0" rx="5.5" ry="4" fill="var(--blush)" opacity="0.65"/>`
+          : '';
+  const eyeY = mood === 'sad' ? -8 : -12;
+  // Soft dragon eyes with warm iris
+  return `
+    <ellipse cx="-14" cy="${eyeY}" rx="8" ry="9.5" fill="#1e3328"/>
+    <ellipse cx="14" cy="${eyeY}" rx="8" ry="9.5" fill="#1e3328"/>
+    <ellipse cx="-14" cy="${eyeY}" rx="5.5" ry="6.5" fill="#3d6b4f"/>
+    <ellipse cx="14" cy="${eyeY}" rx="5.5" ry="6.5" fill="#3d6b4f"/>
+    <ellipse cx="-14" cy="${eyeY}" rx="3.2" ry="4" fill="#1a2e22"/>
+    <ellipse cx="14" cy="${eyeY}" rx="3.2" ry="4" fill="#1a2e22"/>
+    <ellipse cx="-11.5" cy="${eyeY - 3}" rx="2.6" ry="3" fill="#fff"/>
+    <ellipse cx="16.5" cy="${eyeY - 3}" rx="2.6" ry="3" fill="#fff"/>
+    <circle cx="-15.5" cy="${eyeY + 2}" r="1.1" fill="#fff" opacity="0.65"/>
+    <circle cx="12.5" cy="${eyeY + 2}" r="1.1" fill="#fff" opacity="0.65"/>
+    ${extras}`;
+}
+
 function drago(mood: Mood, stage: Stage): string {
   const c = SPECIES.drago!.colors;
+  const scaleDark = '#3d9a6a';
+  const scaleDeep = '#2d7a52';
+  const belly = '#e8f8ee';
+  const wingMem = '#8fd4b0';
+  const uid = `d${Math.random().toString(36).slice(2, 8)}`;
+  const mouth =
+    mood === 'sad' || mood === 'sick'
+      ? `<path d="M-5 12 L0 10.5 L5 12" fill="none" stroke="#2a4034" stroke-width="1.5" stroke-linecap="round"/>`
+      : mood === 'ecstatic'
+        ? `<path d="M-6 11 Q0 16 6 11" fill="none" stroke="#2a4034" stroke-width="1.6" stroke-linecap="round"/>`
+        : `<path d="M-5 11.5 Q0 14.5 5 11.5" fill="none" stroke="#2a4034" stroke-width="1.55" stroke-linecap="round"/>`;
+
   return `
     <g class="pet-figure stage-${stage}">
-      <path d="M-8 -40 L0 -62 L8 -40 Z" fill="${c.accent}"/>
-      <path d="M-22 -28 L-28 -52 L-8 -34 Z" fill="${c.accent}"/>
-      <path d="M22 -28 L28 -52 L8 -34 Z" fill="${c.accent}"/>
-      <ellipse cx="0" cy="28" rx="36" ry="30" fill="${c.primary}"/>
-      <circle cx="0" cy="-4" r="32" fill="${c.primary}"/>
-      <ellipse cx="0" cy="10" rx="14" ry="10" fill="${c.secondary}"/>
-      <path d="M32 16 Q58 0 50 36 Q40 28 32 16" fill="${c.accent}"/>
-      <circle cx="-18" cy="8" r="4" fill="${c.secondary}" opacity="0.8"/>
-      <circle cx="18" cy="8" r="4" fill="${c.secondary}" opacity="0.8"/>
-      <ellipse cx="-22" cy="48" rx="12" ry="8" fill="${c.accent}"/>
-      <ellipse cx="22" cy="48" rx="12" ry="8" fill="${c.accent}"/>
-      <path d="M-4 14 Q0 20 4 14" fill="#e76f51" opacity="0.7"/>
-      ${eyes(mood)}
+      <defs>
+        <linearGradient id="${uid}-body" x1="0.2" y1="0" x2="0.8" y2="1">
+          <stop offset="0%" stop-color="#9ae0b8"/>
+          <stop offset="45%" stop-color="${c.primary}"/>
+          <stop offset="100%" stop-color="${scaleDark}"/>
+        </linearGradient>
+        <radialGradient id="${uid}-head" cx="40%" cy="30%" r="70%">
+          <stop offset="0%" stop-color="#b8ecc8"/>
+          <stop offset="55%" stop-color="${c.primary}"/>
+          <stop offset="100%" stop-color="${scaleDark}"/>
+        </radialGradient>
+        <linearGradient id="${uid}-wing" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${wingMem}" stop-opacity="0.95"/>
+          <stop offset="100%" stop-color="${c.accent}" stop-opacity="0.55"/>
+        </linearGradient>
+        <radialGradient id="${uid}-belly" cx="50%" cy="35%" r="60%">
+          <stop offset="0%" stop-color="#fff"/>
+          <stop offset="100%" stop-color="${c.secondary}"/>
+        </radialGradient>
+      </defs>
+
+      <!-- spiked tail -->
+      <path d="M34 22 Q58 8 62 32 Q48 28 34 30 Z" fill="${scaleDark}"/>
+      <path d="M52 14 L58 4 L60 16 Z" fill="${c.accent}"/>
+      <path d="M58 20 L64 12 L65 24 Z" fill="${scaleDeep}"/>
+      <path d="M56 28 L62 22 L61 32 Z" fill="${c.accent}" opacity="0.85"/>
+
+      <!-- back wings (folded cute bat-style) -->
+      <g opacity="0.92">
+        <path d="M-18 8 Q-48 -18 -52 16 Q-40 22 -22 20 Z" fill="url(#${uid}-wing)"/>
+        <path d="M-20 10 Q-42 -6 -46 14" fill="none" stroke="${scaleDeep}" stroke-width="1.3" opacity="0.55"/>
+        <path d="M-22 12 Q-38 2 -42 18" fill="none" stroke="${scaleDeep}" stroke-width="1.1" opacity="0.4"/>
+        <path d="M18 8 Q48 -18 52 16 Q40 22 22 20 Z" fill="url(#${uid}-wing)"/>
+        <path d="M20 10 Q42 -6 46 14" fill="none" stroke="${scaleDeep}" stroke-width="1.3" opacity="0.55"/>
+        <path d="M22 12 Q38 2 42 18" fill="none" stroke="${scaleDeep}" stroke-width="1.1" opacity="0.4"/>
+      </g>
+
+      <!-- haunches + feet with tiny claws -->
+      <ellipse cx="-26" cy="40" rx="16" ry="18" fill="${scaleDark}"/>
+      <ellipse cx="26" cy="40" rx="16" ry="18" fill="${scaleDark}"/>
+      <ellipse cx="-28" cy="52" rx="14" ry="8" fill="${scaleDeep}"/>
+      <ellipse cx="28" cy="52" rx="14" ry="8" fill="${scaleDeep}"/>
+      <ellipse cx="-28" cy="51" rx="9" ry="4.5" fill="${belly}" opacity="0.7"/>
+      <ellipse cx="28" cy="51" rx="9" ry="4.5" fill="${belly}" opacity="0.7"/>
+      <path d="M-34 54 L-36 58 M-28 55 L-28 59 M-22 54 L-20 58" stroke="#1e3328" stroke-width="1.3" stroke-linecap="round" opacity="0.55"/>
+      <path d="M22 54 L20 58 M28 55 L28 59 M34 54 L36 58" stroke="#1e3328" stroke-width="1.3" stroke-linecap="round" opacity="0.55"/>
+
+      <!-- round chubby body -->
+      <ellipse cx="0" cy="28" rx="32" ry="26" fill="url(#${uid}-body)"/>
+      <ellipse cx="0" cy="32" rx="18" ry="16" fill="url(#${uid}-belly)"/>
+      <!-- soft belly scales -->
+      <path d="M-8 26 Q0 28 8 26" fill="none" stroke="${c.accent}" stroke-width="1" opacity="0.25"/>
+      <path d="M-10 32 Q0 34 10 32" fill="none" stroke="${c.accent}" stroke-width="1" opacity="0.22"/>
+      <path d="M-8 38 Q0 40 8 38" fill="none" stroke="${c.accent}" stroke-width="1" opacity="0.2"/>
+
+      <!-- front paws -->
+      <ellipse cx="-12" cy="40" rx="8" ry="11" fill="${c.primary}"/>
+      <ellipse cx="12" cy="40" rx="8" ry="11" fill="${c.primary}"/>
+      <ellipse cx="-12" cy="46" rx="6.5" ry="5" fill="${belly}" opacity="0.85"/>
+      <ellipse cx="12" cy="46" rx="6.5" ry="5" fill="${belly}" opacity="0.85"/>
+      <path d="M-16 48 L-17 51 M-12 49 L-12 52 M-8 48 L-7 51" stroke="#1e3328" stroke-width="1.15" stroke-linecap="round" opacity="0.5"/>
+      <path d="M8 48 L7 51 M12 49 L12 52 M16 48 L17 51" stroke="#1e3328" stroke-width="1.15" stroke-linecap="round" opacity="0.5"/>
+
+      <!-- head crest / little horns -->
+      <path d="M-6 -36 L0 -58 L6 -36 Z" fill="${c.accent}"/>
+      <path d="M-2 -40 L0 -52 L2 -40 Z" fill="#7dd3a8" opacity="0.55"/>
+      <path d="M-20 -24 L-26 -48 L-8 -30 Z" fill="${scaleDeep}"/>
+      <path d="M-18 -28 L-22 -42 L-12 -32 Z" fill="${c.primary}" opacity="0.55"/>
+      <path d="M20 -24 L26 -48 L8 -30 Z" fill="${scaleDeep}"/>
+      <path d="M18 -28 L22 -42 L12 -32 Z" fill="${c.primary}" opacity="0.55"/>
+      <!-- tiny side horns -->
+      <path d="M-28 -8 L-36 -22 L-22 -12 Z" fill="${c.accent}" opacity="0.9"/>
+      <path d="M28 -8 L36 -22 L22 -12 Z" fill="${c.accent}" opacity="0.9"/>
+
+      <!-- head -->
+      <ellipse cx="0" cy="-8" rx="30" ry="28" fill="url(#${uid}-head)"/>
+      <!-- cheek scales -->
+      <ellipse cx="-22" cy="2" rx="9" ry="8" fill="${scaleDark}" opacity="0.35"/>
+      <ellipse cx="22" cy="2" rx="9" ry="8" fill="${scaleDark}" opacity="0.35"/>
+      <ellipse cx="-10" cy="-22" rx="9" ry="6" fill="#fff" opacity="0.2"/>
+
+      <!-- snout -->
+      <ellipse cx="0" cy="8" rx="14" ry="11" fill="${belly}"/>
+      <ellipse cx="-5" cy="6" rx="5" ry="4" fill="#fff" opacity="0.4"/>
+      <!-- nostrils -->
+      <ellipse cx="-4" cy="5" rx="2.2" ry="1.6" fill="#2a4034" opacity="0.55"/>
+      <ellipse cx="4" cy="5" rx="2.2" ry="1.6" fill="#2a4034" opacity="0.55"/>
+      <!-- single mouth -->
+      ${mouth}
+      <!-- tiny cute fang tips when happy -->
+      ${
+        mood === 'ecstatic' || mood === 'happy'
+          ? `<path d="M-3.5 12 L-2.5 15 L-1.5 12 Z" fill="#fff" opacity="0.9"/>
+             <path d="M1.5 12 L2.5 15 L3.5 12 Z" fill="#fff" opacity="0.9"/>`
+          : ''
+      }
+
+      <!-- soft chin scales -->
+      <circle cx="-16" cy="10" r="3.2" fill="${c.secondary}" opacity="0.75"/>
+      <circle cx="16" cy="10" r="3.2" fill="${c.secondary}" opacity="0.75"/>
+
+      ${dragoEyes(mood)}
     </g>`;
 }
 

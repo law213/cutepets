@@ -76,9 +76,9 @@ export const SPECIES: Record<string, SpeciesDef> = {
     name: 'Drago',
     emoji: '🐉',
     colors: {
-      primary: '#7dd3a8',
-      secondary: '#c8f0dc',
-      accent: '#3ba87a',
+      primary: '#5fbf8a',
+      secondary: '#c5edd4',
+      accent: '#2d8a5a',
       blush: '#ff8fab',
     },
     personality: 'Tiny dragon with a soft roar',
