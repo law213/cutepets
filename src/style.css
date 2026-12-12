@@ -2432,24 +2432,24 @@ p {
 
 .tub-inner {
   position: absolute;
-  left: 14%;
-  right: 14%;
-  top: 28%;
-  bottom: 22%;
+  left: 16%;
+  right: 16%;
+  top: 32%;
+  bottom: 26%;
   border-radius: 45% 45% 28% 28% / 48% 48% 34% 34%;
-  background: linear-gradient(180deg, #cfe0ec 0%, #8ebcd4 50%, #5f9ab8 100%);
+  background: linear-gradient(180deg, #b9d3e4 0%, #6fa8c4 55%, #3f7fa0 100%);
   box-shadow:
-    inset 0 6px 12px rgba(40, 80, 110, 0.35),
-    0 0 0 5px #eef3f7;
+    inset 0 6px 12px rgba(30, 70, 100, 0.4),
+    0 0 0 7px #f4f8fb,
+    0 0 0 9px #9aafc0;
 }
 
 .tub-water {
   position: absolute;
-  inset: 14% 10% 16%;
+  inset: 18% 14% 20%;
   border-radius: 50%;
   background:
-    radial-gradient(ellipse at 40% 30%, #d2efff 0%, #7fbfd9 55%, #4f92b0 100%);
-  opacity: 0.92;
+    radial-gradient(ellipse at 40% 30%, #c8e8fa 0%, #5ea9c8 60%, #357896 100%);
   animation: tub-ripple 2.8s ease-in-out infinite;
 }
 
@@ -2631,33 +2631,34 @@ p {
 }
 
 .toilet-seat {
-  width: 92%;
-  height: 40%;
+  width: 94%;
+  height: 42%;
   margin-top: -5%;
   border-radius: 48% 48% 42% 42% / 55% 55% 40% 40%;
   background:
-    linear-gradient(180deg, #ffffff 0%, #f3f7fb 35%, #c5d3e0 100%);
-  border: 3px solid #aebfd0;
+    linear-gradient(180deg, #ffffff 0%, #eef4f9 30%, #a9bccf 100%);
+  border: 3px solid #8fa3b6;
   box-shadow:
-    inset 0 5px 10px rgba(255, 255, 255, 0.9),
-    inset 0 -8px 12px rgba(110, 135, 155, 0.3),
-    0 6px 12px rgba(42, 36, 32, 0.16);
+    inset 0 5px 10px rgba(255, 255, 255, 0.95),
+    inset 0 -10px 14px rgba(90, 115, 140, 0.35),
+    0 7px 14px rgba(42, 36, 32, 0.2);
   position: relative;
   z-index: 2;
 }
 
 .toilet-water {
   position: absolute;
-  left: 22%;
-  right: 22%;
-  top: 30%;
-  bottom: 24%;
+  left: 24%;
+  right: 24%;
+  top: 32%;
+  bottom: 26%;
   border-radius: 50%;
   background:
-    radial-gradient(ellipse at 45% 35%, #bfe6f8, #6eafcb 65%, #4a8eae);
+    radial-gradient(ellipse at 45% 35%, #a8daf0, #4f9cbc 60%, #2f6f8e);
   box-shadow:
-    inset 0 2px 5px rgba(40, 90, 120, 0.28),
-    0 0 0 4px #e8eef4;
+    inset 0 2px 5px rgba(30, 70, 100, 0.35),
+    0 0 0 6px #dfe8f0,
+    0 0 0 8px #8fa3b6;
 }
 
 .toilet-base {
