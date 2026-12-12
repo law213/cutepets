@@ -11,7 +11,10 @@ export type SpeciesId =
 
 export type EggTypeId = 'common' | 'forest' | 'sky' | 'crystal' | 'rainbow';
 
-export type DragonVariant = 'classic' | 'golden' | 'forest' | 'water' | 'rainbow';
+/** Color morph shared by every species (classic, golden, forest, water, rainbow). */
+export type PetVariant = 'classic' | 'golden' | 'forest' | 'water' | 'rainbow';
+/** @deprecated Prefer PetVariant — kept as an alias for older dragon-only code. */
+export type DragonVariant = PetVariant;
 
 export type NeedKey = 'hunger' | 'happiness' | 'cleanliness' | 'energy' | 'health';
 
@@ -47,8 +50,8 @@ export interface Pet {
   id: string;
   name: string;
   species: SpeciesId;
-  /** Color morph for dragons; ignored for other species. */
-  variant?: DragonVariant;
+  /** Color morph (classic / golden / forest / water / rainbow). */
+  variant?: PetVariant;
   stage: Stage;
   bornAt: number;
   carePoints: number;
