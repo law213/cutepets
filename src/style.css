@@ -661,6 +661,36 @@ p {
   animation: eggWobble 1.8s ease-in-out infinite;
 }
 
+.egg-svg.crystal .egg-shimmer {
+  animation: eggShimmer 2.4s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.egg-svg.crystal .egg-sparkles {
+  animation: eggSparkle 1.8s ease-in-out infinite;
+}
+
+.egg-svg.rainbow .egg-glitter {
+  animation: eggGlitter 1.4s ease-in-out infinite;
+}
+
+.egg-svg.sky .egg-clouds {
+  animation: eggCloudFloat 3.2s ease-in-out infinite;
+}
+
+.shop-icon.shop-egg {
+  background: rgba(255, 255, 255, 0.55);
+  overflow: visible;
+  width: 3.4rem;
+  height: 3.8rem;
+  padding: 0.15rem 0;
+}
+
+.shop-icon.shop-egg .egg-svg {
+  width: 48px;
+  height: auto;
+}
+
 @keyframes eggWobble {
   0%,
   100% {
@@ -668,6 +698,54 @@ p {
   }
   50% {
     transform: rotate(3deg);
+  }
+}
+
+@keyframes eggShimmer {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateX(-2px) rotate(-18deg);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translateX(6px) rotate(-18deg);
+  }
+}
+
+@keyframes eggSparkle {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes eggGlitter {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scale(1);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  70% {
+    opacity: 0.8;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes eggCloudFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
   }
 }
 
