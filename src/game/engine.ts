@@ -89,6 +89,7 @@ export class GameEngine {
   private lastToastKey = '';
   private lastToastAt = 0;
   private sleepLockUntil = 0;
+  private emitRaf = 0;
 
   constructor() {
     this.state = loadGame();
@@ -103,7 +104,12 @@ export class GameEngine {
   }
 
   private emit(): void {
-    for (const fn of this.listeners) fn();
+    // Coalesce rapid emits so toasts don't re-mount / re-animate 2–3×
+    if (this.emitRaf) return;
+    this.emitRaf = window.requestAnimationFrame(() => {
+      this.emitRaf = 0;
+      for (const fn of this.listeners) fn();
+    });
   }
 
   private persist(): void {
@@ -123,15 +129,15 @@ export class GameEngine {
 
   pushToast(message: string, kind: Toast['kind'] = 'info'): void {
     const now = Date.now();
-    // Deduplicate identical alerts (stops triple sleep spam)
-    if (message === this.lastToastKey && now - this.lastToastAt < 2200) {
+    // Deduplicate identical alerts (stops triple action / tick spam)
+    if (message === this.lastToastKey && now - this.lastToastAt < 4500) {
       return;
     }
     if (this.toasts.some((t) => t.message === message)) return;
     this.lastToastKey = message;
     this.lastToastAt = now;
     const id = crypto.randomUUID();
-    this.toasts = [...this.toasts.slice(-4), { id, message, kind }];
+    this.toasts = [...this.toasts.slice(-2), { id, message, kind }];
     this.emit();
     window.setTimeout(() => {
       this.toasts = this.toasts.filter((t) => t.id !== id);

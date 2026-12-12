@@ -72,6 +72,9 @@ export class App {
   private splashUntil = 0;
   private shakingPetId: string | null = null;
   private lastWetSnapshot = new Map<string, boolean>();
+  private lastActionKey = '';
+  private lastActionAt = 0;
+  private lastToastHtml = '';
 
   constructor(root: HTMLElement, game: GameEngine) {
     this.root = root;
@@ -123,9 +126,26 @@ export class App {
     if (coin) coin.textContent = `${this.game.state.coins} 💰`;
     const toasts = this.root.querySelector('.toasts');
     if (toasts) {
-      toasts.innerHTML = this.game.toasts
-        .map((t) => `<div class="toast ${t.kind ?? 'info'}">${esc(t.message)}</div>`)
+      const html = this.game.toasts
+        .map(
+          (t) =>
+            `<div class="toast ${t.kind ?? 'info'}" data-toast-id="${t.id}">${esc(t.message)}</div>`,
+        )
         .join('');
+      // Only rewrite when the toast set changes — avoids toastIn replaying 2–3×
+      if (html !== this.lastToastHtml) {
+        const prevIds = new Set(
+          Array.from(toasts.querySelectorAll('[data-toast-id]')).map(
+            (el) => (el as HTMLElement).dataset.toastId!,
+          ),
+        );
+        toasts.innerHTML = html;
+        this.lastToastHtml = html;
+        toasts.querySelectorAll('[data-toast-id]').forEach((el) => {
+          const id = (el as HTMLElement).dataset.toastId!;
+          if (prevIds.has(id)) el.classList.add('no-anim');
+        });
+      }
     }
   }
 
@@ -272,6 +292,19 @@ export class App {
     e.stopPropagation();
     const action = el.dataset.action!;
     const id = el.dataset.id;
+    // Guard against double/triple listeners (e.g. HMR) or bounce taps
+    const actionKey = `${action}:${id ?? ''}:${el.dataset.panel ?? ''}:${el.dataset.tab ?? ''}`;
+    const now = Date.now();
+    if (
+      action !== 'scrub-hands' &&
+      action !== 'scrub-teeth' &&
+      actionKey === this.lastActionKey &&
+      now - this.lastActionAt < 450
+    ) {
+      return;
+    }
+    this.lastActionKey = actionKey;
+    this.lastActionAt = now;
 
     switch (action) {
       case 'nav':
@@ -542,7 +575,10 @@ export class App {
 
         <div class="toasts" aria-live="polite">
           ${this.game.toasts
-            .map((t) => `<div class="toast ${t.kind ?? 'info'}">${esc(t.message)}</div>`)
+            .map(
+              (t) =>
+                `<div class="toast ${t.kind ?? 'info'} no-anim" data-toast-id="${t.id}">${esc(t.message)}</div>`,
+            )
             .join('')}
         </div>
 
@@ -1720,6 +1756,7 @@ export class App {
   render(): void {
     const prevScroll = this.root.querySelector('.panel.scroll') as HTMLElement | null;
     const scrollTop = prevScroll?.scrollTop ?? 0;
+    this.lastToastHtml = '';
 
     let body = '';
     switch (this.panel) {
