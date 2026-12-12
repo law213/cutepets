@@ -5,10 +5,19 @@ import type {
   EggTypeId,
   FurnitureTypeId,
   GameState,
+  PetVariant,
   ShopItem,
   SpeciesDef,
   SpeciesId,
 } from './types';
+
+type BreedColors = { primary: string; secondary: string; accent: string; blush: string };
+type BreedDef = {
+  id: PetVariant;
+  name: string;
+  personality: string;
+  colors: BreedColors;
+};
 
 export type FurnitureDef = {
   id: FurnitureTypeId;
@@ -282,78 +291,215 @@ export const SPECIES: Record<string, SpeciesDef> = {
   },
 };
 
-/** Dragon color morphs — classic is the default green Drago. */
-export const DRAGON_VARIANTS: Record<
-  DragonVariant,
-  {
-    id: DragonVariant;
-    name: string;
-    personality: string;
-    colors: { primary: string; secondary: string; accent: string; blush: string };
-  }
-> = {
-  classic: {
-    id: 'classic',
-    name: 'Drago',
-    personality: 'Tiny dragon with a soft roar',
-    colors: {
-      primary: '#5fbf8a',
-      secondary: '#c5edd4',
-      accent: '#2d8a5a',
-      blush: '#ff8fab',
+const PET_VARIANTS: PetVariant[] = ['classic', 'golden', 'forest', 'water', 'rainbow'];
+
+/** Color morphs for every species — classic matches SPECIES defaults. */
+export const BREED_VARIANTS: Record<SpeciesId, Record<PetVariant, BreedDef>> = {
+  bunbun: {
+    classic: {
+      id: 'classic',
+      name: 'Bunbun',
+      personality: 'Gentle hopper who loves leafy snacks',
+      colors: { primary: '#e8d5c4', secondary: '#fff8f0', accent: '#c4a484', blush: '#f2a7b8' },
+    },
+    golden: {
+      id: 'golden',
+      name: 'Golden Bunny',
+      personality: 'A sunlit rabbit with warm honey fur',
+      colors: { primary: '#f0d078', secondary: '#fff8e0', accent: '#c9a227', blush: '#ff9aad' },
+    },
+    forest: {
+      id: 'forest',
+      name: 'Forest Bunny',
+      personality: 'Mossy woodland hopper who naps under ferns',
+      colors: { primary: '#a8c99a', secondary: '#f0f8e8', accent: '#5f8a4e', blush: '#f2a7b8' },
+    },
+    water: {
+      id: 'water',
+      name: 'Water Bunny',
+      personality: 'Soft blue bunny who loves puddle splashes',
+      colors: { primary: '#b8d4e8', secondary: '#f0f8ff', accent: '#5a8fbf', blush: '#ff9aad' },
+    },
+    rainbow: {
+      id: 'rainbow',
+      name: 'Rainbow Bunny',
+      personality: 'Ultra-rare prism rabbit — every hop sparkles',
+      colors: { primary: '#f7b6d2', secondary: '#fff0f8', accent: '#7ec8e3', blush: '#ff8fab' },
     },
   },
-  golden: {
-    id: 'golden',
-    name: 'Golden Drago',
-    personality: 'A rare shimmering dragon of warm light',
-    colors: {
-      primary: '#e8c547',
-      secondary: '#fff4c8',
-      accent: '#c49212',
-      blush: '#ff9aad',
+  puppup: {
+    classic: {
+      id: 'classic',
+      name: 'Puppup',
+      personality: 'Loyal playmate with endless energy',
+      colors: { primary: '#d4a574', secondary: '#f0e6d8', accent: '#8b6914', blush: '#ff8fa3' },
+    },
+    golden: {
+      id: 'golden',
+      name: 'Golden Pup',
+      personality: 'A shiny golden retriever vibe in tiny form',
+      colors: { primary: '#e8c547', secondary: '#fff4c8', accent: '#b8860b', blush: '#ff9aad' },
+    },
+    forest: {
+      id: 'forest',
+      name: 'Forest Pup',
+      personality: 'Trail pup who digs leafy treasure',
+      colors: { primary: '#8fbc8f', secondary: '#e8f5e8', accent: '#3d6b3d', blush: '#ff8fa3' },
+    },
+    water: {
+      id: 'water',
+      name: 'Water Pup',
+      personality: 'Splashy pup who chases river bubbles',
+      colors: { primary: '#7eb8d4', secondary: '#e8f4fc', accent: '#2f6f96', blush: '#ff9aad' },
+    },
+    rainbow: {
+      id: 'rainbow',
+      name: 'Rainbow Pup',
+      personality: 'Ultra-rare prism pup with a lucky bark',
+      colors: { primary: '#ff9f7a', secondary: '#fff0f8', accent: '#9b59b6', blush: '#ff8fab' },
     },
   },
-  forest: {
-    id: 'forest',
-    name: 'Forest Drago',
-    personality: 'Mossy woodland dragon who loves leafy shade',
-    colors: {
-      primary: '#4a9a4e',
-      secondary: '#d8f0c8',
-      accent: '#2e6b32',
-      blush: '#ff8fab',
+  kitkit: {
+    classic: {
+      id: 'classic',
+      name: 'Kitkit',
+      personality: 'Curious napper who adores yarn toys',
+      colors: { primary: '#f4c27a', secondary: '#fff8ee', accent: '#e8a040', blush: '#ff7b9c' },
+    },
+    golden: {
+      id: 'golden',
+      name: 'Golden Kitten',
+      personality: 'Glowy cat who purrs in sunbeams',
+      colors: { primary: '#f0c94a', secondary: '#fff8d8', accent: '#d4a017', blush: '#ff7b9c' },
+    },
+    forest: {
+      id: 'forest',
+      name: 'Forest Kitten',
+      personality: 'Leafy stealth cat of the underbrush',
+      colors: { primary: '#9cbf7a', secondary: '#f2f8e8', accent: '#5a7a3a', blush: '#ff7b9c' },
+    },
+    water: {
+      id: 'water',
+      name: 'Water Kitten',
+      personality: 'Misty blue cat who taps raindrops',
+      colors: { primary: '#9ec5e0', secondary: '#eef6fc', accent: '#4a7fa8', blush: '#ff7b9c' },
+    },
+    rainbow: {
+      id: 'rainbow',
+      name: 'Rainbow Kitten',
+      personality: 'Ultra-rare prism cat — yarn of every hue',
+      colors: { primary: '#d4a5ff', secondary: '#fff0f8', accent: '#4dabf7', blush: '#ff8fab' },
     },
   },
-  water: {
-    id: 'water',
-    name: 'Water Drago',
-    personality: 'Splashy river dragon with a gentle ripple roar',
-    colors: {
-      primary: '#4aa8d8',
-      secondary: '#d4f0ff',
-      accent: '#1e6fa0',
-      blush: '#ff9aad',
+  chirpy: {
+    classic: {
+      id: 'classic',
+      name: 'Chirpy',
+      personality: 'Cheerful songbird who loves seeds',
+      colors: { primary: '#7ec8e3', secondary: '#ffe08a', accent: '#4a9fc7', blush: '#ff9eb5' },
+    },
+    golden: {
+      id: 'golden',
+      name: 'Golden Chirpy',
+      personality: 'Sunny songbird with a honeyed tweet',
+      colors: { primary: '#f0d060', secondary: '#fff8d0', accent: '#c9a020', blush: '#ff9eb5' },
+    },
+    forest: {
+      id: 'forest',
+      name: 'Forest Chirpy',
+      personality: 'Canopy bird who sings in the trees',
+      colors: { primary: '#6fbf7a', secondary: '#e8f8d8', accent: '#3d8a4a', blush: '#ff9eb5' },
+    },
+    water: {
+      id: 'water',
+      name: 'Water Chirpy',
+      personality: 'Shorebird who chirps with the waves',
+      colors: { primary: '#5eb0d4', secondary: '#d8f0ff', accent: '#2a7aa8', blush: '#ff9eb5' },
+    },
+    rainbow: {
+      id: 'rainbow',
+      name: 'Rainbow Chirpy',
+      personality: 'Ultra-rare prism bird — songs of every color',
+      colors: { primary: '#ff8fab', secondary: '#fff0f8', accent: '#69db7c', blush: '#ff8fab' },
     },
   },
-  rainbow: {
-    id: 'rainbow',
-    name: 'Rainbow Drago',
-    personality: 'Ultra-rare prism dragon — luck itself hatched',
-    colors: {
-      primary: '#7ec8e3',
-      secondary: '#fff0f8',
-      accent: '#9b59b6',
-      blush: '#ff8fab',
+  drago: {
+    classic: {
+      id: 'classic',
+      name: 'Drago',
+      personality: 'Tiny dragon with a soft roar',
+      colors: { primary: '#5fbf8a', secondary: '#c5edd4', accent: '#2d8a5a', blush: '#ff8fab' },
+    },
+    golden: {
+      id: 'golden',
+      name: 'Golden Drago',
+      personality: 'A rare shimmering dragon of warm light',
+      colors: { primary: '#e8c547', secondary: '#fff4c8', accent: '#c49212', blush: '#ff9aad' },
+    },
+    forest: {
+      id: 'forest',
+      name: 'Forest Drago',
+      personality: 'Mossy woodland dragon who loves leafy shade',
+      colors: { primary: '#4a9a4e', secondary: '#d8f0c8', accent: '#2e6b32', blush: '#ff8fab' },
+    },
+    water: {
+      id: 'water',
+      name: 'Water Drago',
+      personality: 'Splashy river dragon with a gentle ripple roar',
+      colors: { primary: '#4aa8d8', secondary: '#d4f0ff', accent: '#1e6fa0', blush: '#ff9aad' },
+    },
+    rainbow: {
+      id: 'rainbow',
+      name: 'Rainbow Drago',
+      personality: 'Ultra-rare prism dragon — luck itself hatched',
+      colors: { primary: '#7ec8e3', secondary: '#fff0f8', accent: '#9b59b6', blush: '#ff8fab' },
+    },
+  },
+  fluffo: {
+    classic: {
+      id: 'classic',
+      name: 'Fluffo',
+      personality: 'Clever fluffball who loves berries',
+      colors: { primary: '#f4a261', secondary: '#fff5eb', accent: '#e76f51', blush: '#ff8a9b' },
+    },
+    golden: {
+      id: 'golden',
+      name: 'Golden Fluffo',
+      personality: 'Gilded fox fluff who steals sunbeams',
+      colors: { primary: '#e8b84a', secondary: '#fff4d8', accent: '#c49212', blush: '#ff8a9b' },
+    },
+    forest: {
+      id: 'forest',
+      name: 'Forest Fluffo',
+      personality: 'Woodland fox who hides in ferns',
+      colors: { primary: '#7a9e5a', secondary: '#eef5e0', accent: '#4a6b30', blush: '#ff8a9b' },
+    },
+    water: {
+      id: 'water',
+      name: 'Water Fluffo',
+      personality: 'River fox who pads along cool stones',
+      colors: { primary: '#6aafc8', secondary: '#e8f6fc', accent: '#2f7598', blush: '#ff8a9b' },
+    },
+    rainbow: {
+      id: 'rainbow',
+      name: 'Rainbow Fluffo',
+      personality: 'Ultra-rare prism fox — berries of every hue',
+      colors: { primary: '#ff8f6b', secondary: '#fff0f8', accent: '#9775fa', blush: '#ff8fab' },
     },
   },
 };
 
+/** @deprecated Prefer BREED_VARIANTS.drago — kept for existing imports. */
+export const DRAGON_VARIANTS = BREED_VARIANTS.drago as Record<
+  DragonVariant,
+  BreedDef & { id: DragonVariant }
+>;
+
 /**
- * Weighted dragon morphs by egg type.
- * Rainbow dragons are very rare outside Rainbow Eggs.
+ * Color morph weights by egg type (all species).
+ * Rainbow morphs are very rare outside Rainbow Eggs.
  */
-export const DRAGON_VARIANT_WEIGHTS: Record<EggTypeId, Partial<Record<DragonVariant, number>>> = {
+export const VARIANT_WEIGHTS: Record<EggTypeId, Partial<Record<PetVariant, number>>> = {
   common: { classic: 100 },
   forest: { forest: 52, classic: 26, water: 12, golden: 8, rainbow: 2 },
   sky: { water: 48, classic: 28, forest: 10, golden: 11, rainbow: 3 },
@@ -361,9 +507,12 @@ export const DRAGON_VARIANT_WEIGHTS: Record<EggTypeId, Partial<Record<DragonVari
   rainbow: { classic: 16, forest: 16, water: 16, golden: 22, rainbow: 30 },
 };
 
-export function pickDragonVariant(eggType: EggTypeId): DragonVariant {
-  const weights = DRAGON_VARIANT_WEIGHTS[eggType] ?? DRAGON_VARIANT_WEIGHTS.crystal!;
-  const entries = Object.entries(weights) as [DragonVariant, number][];
+/** @deprecated Prefer VARIANT_WEIGHTS. */
+export const DRAGON_VARIANT_WEIGHTS = VARIANT_WEIGHTS;
+
+export function pickPetVariant(eggType: EggTypeId): PetVariant {
+  const weights = VARIANT_WEIGHTS[eggType] ?? VARIANT_WEIGHTS.crystal!;
+  const entries = Object.entries(weights) as [PetVariant, number][];
   const total = entries.reduce((sum, [, w]) => sum + w, 0);
   let roll = Math.random() * total;
   for (const [variant, weight] of entries) {
@@ -373,17 +522,33 @@ export function pickDragonVariant(eggType: EggTypeId): DragonVariant {
   return entries[0]?.[0] ?? 'classic';
 }
 
-export function petBreedLabel(speciesId: string, variant?: DragonVariant): string {
-  if (speciesId === 'drago') {
-    return DRAGON_VARIANTS[variant ?? 'classic']!.name;
-  }
-  return SPECIES[speciesId]?.name ?? speciesId;
+/** @deprecated Prefer pickPetVariant. */
+export function pickDragonVariant(eggType: EggTypeId): DragonVariant {
+  return pickPetVariant(eggType);
+}
+
+export function breedDef(speciesId: string, variant?: PetVariant): BreedDef | undefined {
+  const table = BREED_VARIANTS[speciesId as SpeciesId];
+  if (!table) return undefined;
+  return table[variant ?? 'classic'];
+}
+
+export function petBreedLabel(speciesId: string, variant?: PetVariant): string {
+  return breedDef(speciesId, variant)?.name ?? SPECIES[speciesId]?.name ?? speciesId;
+}
+
+export function petBreedPersonality(speciesId: string, variant?: PetVariant): string {
+  return (
+    breedDef(speciesId, variant)?.personality ??
+    SPECIES[speciesId]?.personality ??
+    'A sweet little friend'
+  );
 }
 
 export type CodexEntry = {
   id: string;
   species: SpeciesId;
-  variant?: DragonVariant;
+  variant: PetVariant;
   name: string;
   personality: string;
   /** Chance across a uniformly random egg type (0–100). */
@@ -393,34 +558,27 @@ export type CodexEntry = {
   rarity: 'common' | 'uncommon' | 'rare' | 'ultra';
 };
 
-function chanceForBreed(eggId: EggTypeId, species: SpeciesId, variant?: DragonVariant): number {
+function chanceForBreed(eggId: EggTypeId, species: SpeciesId, variant: PetVariant): number {
   const egg = EGGS[eggId];
   if (!egg) return 0;
   if (!egg.species.includes(species)) return 0;
   const speciesChance = 1 / egg.species.length;
-  if (species !== 'drago') return speciesChance * 100;
-  const weights = DRAGON_VARIANT_WEIGHTS[eggId] ?? {};
+  const weights = VARIANT_WEIGHTS[eggId] ?? {};
   const total = Object.values(weights).reduce((s, w) => s + w, 0);
   if (!total) return 0;
-  const v = variant ?? 'classic';
-  return speciesChance * ((weights[v] ?? 0) / total) * 100;
+  return speciesChance * ((weights[variant] ?? 0) / total) * 100;
 }
 
 /** Pet & color morph catalog, rarest first (lowest overall hatch chance). */
 export function getPetCodex(): CodexEntry[] {
   const eggIds = Object.keys(EGGS) as EggTypeId[];
-  const breeds: { species: SpeciesId; variant?: DragonVariant }[] = [
-    { species: 'bunbun' },
-    { species: 'puppup' },
-    { species: 'kitkit' },
-    { species: 'chirpy' },
-    { species: 'fluffo' },
-    { species: 'drago', variant: 'classic' },
-    { species: 'drago', variant: 'forest' },
-    { species: 'drago', variant: 'water' },
-    { species: 'drago', variant: 'golden' },
-    { species: 'drago', variant: 'rainbow' },
-  ];
+  const speciesIds = Object.keys(SPECIES) as SpeciesId[];
+  const breeds: { species: SpeciesId; variant: PetVariant }[] = [];
+  for (const species of speciesIds) {
+    for (const variant of PET_VARIANTS) {
+      breeds.push({ species, variant });
+    }
+  }
 
   const entries: CodexEntry[] = breeds.map(({ species, variant }) => {
     const byEgg = eggIds
@@ -433,21 +591,17 @@ export function getPetCodex(): CodexEntry[] {
     const overallChance =
       eggIds.reduce((sum, eggId) => sum + chanceForBreed(eggId, species, variant), 0) /
       eggIds.length;
-    const name = petBreedLabel(species, variant);
-    const personality =
-      species === 'drago'
-        ? DRAGON_VARIANTS[variant ?? 'classic']!.personality
-        : SPECIES[species]!.personality;
+    const def = BREED_VARIANTS[species]![variant]!;
     let rarity: CodexEntry['rarity'] = 'common';
-    if (overallChance < 3) rarity = 'ultra';
-    else if (overallChance < 6) rarity = 'rare';
-    else if (overallChance < 14) rarity = 'uncommon';
+    if (overallChance < 1.2) rarity = 'ultra';
+    else if (overallChance < 3.5) rarity = 'rare';
+    else if (overallChance < 10) rarity = 'uncommon';
     return {
-      id: variant ? `${species}-${variant}` : species,
+      id: `${species}-${variant}`,
       species,
       variant,
-      name,
-      personality,
+      name: def.name,
+      personality: def.personality,
       overallChance,
       byEgg,
       rarity,

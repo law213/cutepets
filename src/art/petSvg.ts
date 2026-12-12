@@ -1,5 +1,7 @@
-import { DRAGON_VARIANTS, SPECIES } from '../game/data';
-import type { DragonVariant, EggTypeId, Mood, SpeciesId, Stage } from '../game/types';
+import { BREED_VARIANTS, SPECIES } from '../game/data';
+import type { EggTypeId, Mood, PetVariant, SpeciesId, Stage } from '../game/types';
+
+type PetColors = { primary: string; secondary: string; accent: string; blush: string };
 
 const STAGE_SCALE: Record<Stage, number> = {
   baby: 0.72,
@@ -119,31 +121,46 @@ function bunnyEyes(mood: Mood): string {
     ${extras}`;
 }
 
-function bunbun(mood: Mood, stage: Stage): string {
-  const c = SPECIES.bunbun!.colors;
-  const furMid = '#d4bda8';
-  const furDark = '#b8977a';
-  const earPink = '#e8a0b0';
-  const nosePink = '#d9788c';
+function bunbun(mood: Mood, stage: Stage, colors: PetColors, variant: PetVariant = 'classic'): string {
+  const c = colors;
+  const furMid = shade(c.primary, -18);
+  const furDark = shade(c.primary, -36);
+  const earPink = c.blush;
+  const nosePink = shade(c.blush, -20);
   const uid = `b${Math.random().toString(36).slice(2, 8)}`;
-  return `
-    <g class="pet-figure stage-${stage}">
-      <defs>
-        <linearGradient id="${uid}-fur" x1="0.2" y1="0" x2="0.8" y2="1">
-          <stop offset="0%" stop-color="#f3e6d8"/>
+  const isRainbow = variant === 'rainbow';
+  const furGrad = isRainbow
+    ? `<linearGradient id="${uid}-fur" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ff8fab"/>
+          <stop offset="25%" stop-color="#ffe066"/>
+          <stop offset="50%" stop-color="#69db7c"/>
+          <stop offset="75%" stop-color="#74c0fc"/>
+          <stop offset="100%" stop-color="#b197fc"/>
+        </linearGradient>
+        <radialGradient id="${uid}-head" cx="45%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="#fff0f8"/>
+          <stop offset="40%" stop-color="#ffb3c6"/>
+          <stop offset="100%" stop-color="#7ec8e3"/>
+        </radialGradient>`
+    : `<linearGradient id="${uid}-fur" x1="0.2" y1="0" x2="0.8" y2="1">
+          <stop offset="0%" stop-color="${shade(c.primary, 40)}"/>
           <stop offset="40%" stop-color="${c.primary}"/>
           <stop offset="100%" stop-color="${furDark}"/>
         </linearGradient>
+        <radialGradient id="${uid}-head" cx="45%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="${shade(c.primary, 50)}"/>
+          <stop offset="55%" stop-color="${c.primary}"/>
+          <stop offset="100%" stop-color="${furMid}"/>
+        </radialGradient>`;
+  return `
+    <g class="pet-figure stage-${stage}">
+      <defs>
+        ${furGrad}
         <linearGradient id="${uid}-ear" x1="0" y1="0" x2="0.4" y2="1">
-          <stop offset="0%" stop-color="#f7efe6"/>
+          <stop offset="0%" stop-color="${shade(c.primary, 45)}"/>
           <stop offset="55%" stop-color="${furMid}"/>
           <stop offset="100%" stop-color="${furDark}"/>
         </linearGradient>
-        <radialGradient id="${uid}-head" cx="45%" cy="35%" r="65%">
-          <stop offset="0%" stop-color="#faf3eb"/>
-          <stop offset="55%" stop-color="${c.primary}"/>
-          <stop offset="100%" stop-color="${furMid}"/>
-        </radialGradient>
         <radialGradient id="${uid}-belly" cx="50%" cy="40%" r="55%">
           <stop offset="0%" stop-color="#ffffff"/>
           <stop offset="100%" stop-color="${c.secondary}"/>
@@ -221,8 +238,8 @@ function bunbun(mood: Mood, stage: Stage): string {
     </g>`;
 }
 
-function puppup(mood: Mood, stage: Stage): string {
-  const c = SPECIES.puppup!.colors;
+function puppup(mood: Mood, stage: Stage, colors: PetColors): string {
+  const c = colors;
   return `
     <g class="pet-figure stage-${stage}">
       <ellipse cx="-34" cy="-30" rx="12" ry="18" fill="${c.primary}" transform="rotate(-35 -34 -30)"/>
@@ -241,8 +258,8 @@ function puppup(mood: Mood, stage: Stage): string {
     </g>`;
 }
 
-function kitkit(mood: Mood, stage: Stage): string {
-  const c = SPECIES.kitkit!.colors;
+function kitkit(mood: Mood, stage: Stage, colors: PetColors): string {
+  const c = colors;
   return `
     <g class="pet-figure stage-${stage}">
       <path d="M-32 -20 L-38 -58 L-12 -36 Z" fill="${c.primary}"/>
@@ -262,8 +279,8 @@ function kitkit(mood: Mood, stage: Stage): string {
     </g>`;
 }
 
-function chirpy(mood: Mood, stage: Stage): string {
-  const c = SPECIES.chirpy!.colors;
+function chirpy(mood: Mood, stage: Stage, colors: PetColors): string {
+  const c = colors;
   return `
     <g class="pet-figure stage-${stage}">
       <ellipse cx="0" cy="20" rx="32" ry="28" fill="${c.primary}"/>
@@ -326,8 +343,8 @@ function shade(hex: string, amount: number): string {
   return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
 }
 
-function drago(mood: Mood, stage: Stage, variant: DragonVariant = 'classic'): string {
-  const c = DRAGON_VARIANTS[variant]?.colors ?? SPECIES.drago!.colors;
+function drago(mood: Mood, stage: Stage, colors: PetColors, variant: PetVariant = 'classic'): string {
+  const c = colors;
   const scaleDark = shade(c.primary, -28);
   const scaleDeep = shade(c.accent, -10);
   const belly = c.secondary;
@@ -471,8 +488,8 @@ function drago(mood: Mood, stage: Stage, variant: DragonVariant = 'classic'): st
     </g>`;
 }
 
-function fluffo(mood: Mood, stage: Stage): string {
-  const c = SPECIES.fluffo!.colors;
+function fluffo(mood: Mood, stage: Stage, colors: PetColors): string {
+  const c = colors;
   return `
     <g class="pet-figure stage-${stage}">
       <path d="M-30 -18 L-42 -58 L-8 -34 Z" fill="${c.primary}"/>
@@ -496,26 +513,24 @@ export function renderPetSvg(
   stage: Stage,
   mood: Mood,
   size = 220,
-  variant?: DragonVariant,
+  variant?: PetVariant,
 ): string {
   const scale = STAGE_SCALE[stage];
-  const dragonVariant = variant ?? 'classic';
+  const morph = variant ?? 'classic';
   const colors =
-    species === 'drago'
-      ? DRAGON_VARIANTS[dragonVariant]!.colors
-      : SPECIES[species]!.colors;
+    BREED_VARIANTS[species]?.[morph]?.colors ?? SPECIES[species]!.colors;
   const body =
     species === 'drago'
-      ? drago(mood, stage, dragonVariant)
+      ? drago(mood, stage, colors, morph)
       : species === 'bunbun'
-        ? bunbun(mood, stage)
+        ? bunbun(mood, stage, colors, morph)
         : species === 'puppup'
-          ? puppup(mood, stage)
+          ? puppup(mood, stage, colors)
           : species === 'kitkit'
-            ? kitkit(mood, stage)
+            ? kitkit(mood, stage, colors)
             : species === 'chirpy'
-              ? chirpy(mood, stage)
-              : fluffo(mood, stage);
+              ? chirpy(mood, stage, colors)
+              : fluffo(mood, stage, colors);
   return `
     <svg class="pet-svg" viewBox="-80 -90 160 180" width="${size}" height="${size}" style="--blush:${colors.blush}" aria-hidden="true">
       <defs>

@@ -5,16 +5,15 @@ import {
   DAILY_TREASURES,
   DENTIST_COST,
   DOCTOR_COST,
-  DRAGON_VARIANTS,
   EGGS,
   FURNITURE,
   HUNGER_THOUGHTS,
   ROOMS,
   SHOP_ITEMS,
-  SPECIES,
   STAGE_THRESHOLDS,
   getPetCodex,
   petBreedLabel,
+  petBreedPersonality,
   treasureForStreak,
 } from '../game/data';
 import type { GameEngine } from '../game/engine';
@@ -94,6 +93,12 @@ export class App {
       if (this.panel === 'bathroom') {
         this.patchChrome();
         this.patchBathroomHud();
+        return;
+      }
+      // Pet Book (and other static scroll panels) — don't remount or scroll jumps to top
+      if (this.panel === 'book') {
+        this.patchChrome();
+        this.patchBookOwned();
         return;
       }
       this.render();
@@ -1179,9 +1184,7 @@ export class App {
           <p>${
             pet.isSleeping
               ? 'Sleeping — wake them to care.'
-              : pet.species === 'drago'
-                ? DRAGON_VARIANTS[pet.variant ?? 'classic']!.personality
-                : SPECIES[pet.species]!.personality
+              : esc(petBreedPersonality(pet.species, pet.variant))
           }</p>
         </header>
         <div class="care-actions">
@@ -1452,13 +1455,32 @@ export class App {
     return `${n.toFixed(2)}%`;
   }
 
+  private ownedBreedKeys(): Set<string> {
+    return new Set(
+      this.game.state.pets.map((p) => `${p.species}-${p.variant ?? 'classic'}`),
+    );
+  }
+
+  private patchBookOwned(): void {
+    const ownedKeys = this.ownedBreedKeys();
+    this.root.querySelectorAll('.codex-page[data-breed]').forEach((node) => {
+      const el = node as HTMLElement;
+      const id = el.dataset.breed!;
+      const owned = ownedKeys.has(id);
+      el.classList.toggle('owned', owned);
+      const art = el.querySelector('.codex-art');
+      art?.classList.toggle('silhouetted', !owned);
+      const badge = el.querySelector('.codex-owned, .codex-missing');
+      if (badge) {
+        badge.className = owned ? 'codex-owned' : 'codex-missing';
+        badge.textContent = owned ? 'Caught' : 'Not hatched yet';
+      }
+    });
+  }
+
   private renderBook(): string {
     const codex = getPetCodex();
-    const ownedKeys = new Set(
-      this.game.state.pets.map((p) =>
-        p.species === 'drago' ? `drago-${p.variant ?? 'classic'}` : p.species,
-      ),
-    );
+    const ownedKeys = this.ownedBreedKeys();
     const rarityLabel: Record<string, string> = {
       ultra: 'Ultra Rare',
       rare: 'Rare',
@@ -1470,7 +1492,7 @@ export class App {
       <section class="panel scroll book-panel">
         <header class="panel-head">
           <h2>Pet Book</h2>
-          <p>Rarest at the top · most common at the bottom. Odds assume a random egg type.</p>
+          <p>Every color morph — bunnies, pups, kits & more. Rarest on top · odds assume a random egg.</p>
         </header>
         <div class="codex-book" aria-label="Pet rarity book">
           ${codex
@@ -1478,7 +1500,7 @@ export class App {
               const owned = ownedKeys.has(entry.id);
               const mood = 'happy' as Mood;
               return `
-              <article class="codex-page rarity-${entry.rarity} ${owned ? 'owned' : ''}">
+              <article class="codex-page rarity-${entry.rarity} ${owned ? 'owned' : ''}" data-breed="${entry.id}">
                 <div class="codex-rank">#${i + 1}</div>
                 <div class="codex-art ${owned ? '' : 'silhouetted'}">
                   ${renderPetSvg(entry.species, 'adult', mood, 96, entry.variant)}
@@ -1510,6 +1532,9 @@ export class App {
   }
 
   render(): void {
+    const prevScroll = this.root.querySelector('.panel.scroll') as HTMLElement | null;
+    const scrollTop = prevScroll?.scrollTop ?? 0;
+
     let body = '';
     switch (this.panel) {
       case 'home':
@@ -1551,6 +1576,9 @@ export class App {
 
     const wasGame = this.activeGame && this.cleanupGame;
     this.root.innerHTML = this.shell(body);
+
+    const nextScroll = this.root.querySelector('.panel.scroll') as HTMLElement | null;
+    if (nextScroll && scrollTop > 0) nextScroll.scrollTop = scrollTop;
 
     if (this.panel === 'home' && this.root.querySelector('.living-room') && !this.decorateMode) {
       this.startWalking();

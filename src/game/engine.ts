@@ -22,7 +22,7 @@ import {
   TEETH_DECAY_PER_HOUR,
   dayKey,
   petBreedLabel,
-  pickDragonVariant,
+  pickPetVariant,
   treasureForStreak,
 } from './data';
 import { loadGame, resetGame, saveGame } from './save';
@@ -467,7 +467,7 @@ export class GameEngine {
 
         const def = EGGS[egg.type]!;
         const species = pick(def.species) as SpeciesId;
-        const variant = species === 'drago' ? pickDragonVariant(egg.type) : undefined;
+        const variant = pickPetVariant(egg.type);
         const usedNames = this.state.pets.map((p) => p.name);
         const born = Date.now();
         const pet: Pet = {
