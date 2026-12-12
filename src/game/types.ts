@@ -48,6 +48,16 @@ export interface Pet {
   lastFedAt: number;
   lastBathedAt: number;
   lastPoopAt: number;
+  /** Dirty hands after using the toilet — must wash or get sick. */
+  handsDirty: boolean;
+  handsDirtySince: number | null;
+  /** 100 = sparkling; low = plaque / cavities risk. */
+  teethClean: number;
+  hasCavities: boolean;
+  /** Germ sickness from unwashed hands — needs a doctor visit. */
+  needsDoctor: boolean;
+  /** Tooth sickness from cavities — needs a dentist visit. */
+  needsDentist: boolean;
   eggType: EggTypeId;
 }
 
@@ -152,4 +162,5 @@ export type PanelId =
   | 'room'
   | 'achievements'
   | 'daily'
-  | 'book';
+  | 'book'
+  | 'bathroom';

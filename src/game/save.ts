@@ -7,6 +7,12 @@ function normalizePet(pet: Pet, fallbackTime: number): Pet {
     lastFedAt: pet.lastFedAt ?? fallbackTime,
     lastBathedAt: pet.lastBathedAt ?? pet.bornAt ?? fallbackTime,
     lastPoopAt: pet.lastPoopAt ?? 0,
+    handsDirty: pet.handsDirty ?? false,
+    handsDirtySince: pet.handsDirtySince ?? null,
+    teethClean: typeof pet.teethClean === 'number' ? pet.teethClean : 88,
+    hasCavities: pet.hasCavities ?? false,
+    needsDoctor: pet.needsDoctor ?? false,
+    needsDentist: pet.needsDentist ?? false,
   };
 }
 
