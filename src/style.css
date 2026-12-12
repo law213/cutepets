@@ -581,6 +581,10 @@ p {
   animation: toastIn 0.28s ease;
 }
 
+.toast.no-anim {
+  animation: none;
+}
+
 .toast.success {
   background: rgba(46, 125, 90, 0.95);
 }

@@ -631,7 +631,7 @@ export const EGGS: Record<string, EggDef> = {
   forest: {
     id: 'forest',
     name: 'Moss Egg',
-    price: 80,
+    price: 30,
     hatchMs: 90_000,
     tapsNeeded: 40,
     species: ['bunbun', 'fluffo', 'drago'],
@@ -641,7 +641,7 @@ export const EGGS: Record<string, EggDef> = {
   sky: {
     id: 'sky',
     name: 'Cloud Egg',
-    price: 120,
+    price: 50,
     hatchMs: 120_000,
     tapsNeeded: 50,
     species: ['chirpy', 'kitkit', 'bunbun', 'drago'],
@@ -651,7 +651,7 @@ export const EGGS: Record<string, EggDef> = {
   crystal: {
     id: 'crystal',
     name: 'Crystal Egg',
-    price: 200,
+    price: 80,
     hatchMs: 180_000,
     tapsNeeded: 65,
     species: ['drago', 'fluffo', 'chirpy'],
@@ -661,7 +661,7 @@ export const EGGS: Record<string, EggDef> = {
   rainbow: {
     id: 'rainbow',
     name: 'Rainbow Egg',
-    price: 350,
+    price: 100,
     hatchMs: 240_000,
     tapsNeeded: 80,
     species: ['bunbun', 'puppup', 'kitkit', 'chirpy', 'drago', 'fluffo'],
